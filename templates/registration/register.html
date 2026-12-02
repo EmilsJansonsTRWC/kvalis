@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Reģistrācija{% endblock %}
+{% block content %}
+<h1>Reģistrācija</h1>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Izveidot kontu</button>
+</form>
+{% endblock %}

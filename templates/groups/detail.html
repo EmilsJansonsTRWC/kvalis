@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ group.name }}{% endblock %}
+{% block content %}
+<h1>{{ group.name }}</h1>
+<p>Uzaicinājuma kods: <strong>{{ group.invite_code }}</strong></p>
+<h2>Dalībnieki</h2>
+<ul>
+  {% for m in memberships %}
+    <li>{{ m.user.username }} ({{ m.get_role_display }})</li>
+  {% endfor %}
+</ul>
+<p><a href="{% url 'groups:list' %}">← Atpakaļ uz grupām</a></p>
+{% endblock %}

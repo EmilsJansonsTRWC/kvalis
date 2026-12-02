@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TimeSync{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+</head>
+<body>
+<header class="container">
+  <nav>
+    <ul><li><strong><a href="{% url 'groups:list' %}">TimeSync</a></strong></li></ul>
+    <ul>
+      {% if user.is_authenticated %}
+        <li>{{ user.username }}</li>
+        <li>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="secondary outline">Iziet</button>
+          </form>
+        </li>
+      {% else %}
+        <li><a href="{% url 'login' %}">Pieteikties</a></li>
+        <li><a href="{% url 'register' %}">Reģistrēties</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+</header>
+<main class="container">
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

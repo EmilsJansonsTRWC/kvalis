@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Jauna grupa{% endblock %}
+{% block content %}
+<h1>Jauna grupa</h1>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Izveidot</button>
+</form>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Manas grupas{% endblock %}
+{% block content %}
+<h1>Manas grupas</h1>
+<p>
+  <a role="button" href="{% url 'groups:create' %}">Izveidot grupu</a>
+  <a role="button" class="secondary" href="{% url 'groups:join' %}">Pievienoties ar kodu</a>
+</p>
+{% for group in groups %}
+  <article>
+    <a href="{% url 'groups:detail' group.pk %}">{{ group.name }}</a>
+  </article>
+{% empty %}
+  <p>Tu vēl neesi nevienā grupā.</p>
+{% endfor %}
+{% endblock %}
