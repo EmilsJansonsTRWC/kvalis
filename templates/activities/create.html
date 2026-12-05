@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Jauna aktivitāte{% endblock %}
+{% block content %}
+<h1>Jauna aktivitāte grupā "{{ group.name }}"</h1>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Ierosināt</button>
+</form>
+<p><a href="{% url 'groups:detail' group.pk %}">← Atpakaļ</a></p>
+{% endblock %}

@@ -39,7 +39,8 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'groups',
     'accounts',
-    "availability"
+    "availability",
+    "activities"
 ]
 
 MIDDLEWARE = [

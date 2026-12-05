@@ -9,5 +9,33 @@
     <li>{{ m.user.username }} ({{ m.get_role_display }})</li>
   {% endfor %}
 </ul>
+<h2>Aktivitātes</h2>
+<p><a role="button" href="{% url 'activities:create' group.pk %}">Ierosināt aktivitāti</a></p>
+{% for item in activities %}
+  <article>
+    <header>
+      <strong>{{ item.activity.title }}</strong>
+      <small>({{ item.activity.get_status_display }})</small>
+    </header>
+    {% if item.activity.description %}<p>{{ item.activity.description }}</p>{% endif %}
+    <p>
+      Ilgums: {{ item.activity.duration_min }} min ·
+      Interesē: {{ item.interested_count }} (vajag vismaz {{ item.activity.min_participants }})
+    </p>
+    <form method="post" action="{% url 'activities:respond' item.activity.pk %}">
+      {% csrf_token %}
+      <button name="interested" value="1" {% if item.my_response is not True %}class="outline"{% endif %}>Interesē</button>
+      <button name="interested" value="0" class="secondary {% if item.my_response is not False %}outline{% endif %}">Neinteresē</button>
+    </form>
+    {% if item.can_delete %}
+      <form method="post" action="{% url 'activities:delete' item.activity.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="contrast outline">Dzēst aktivitāti</button>
+      </form>
+    {% endif %}
+  </article>
+{% empty %}
+  <p>Vēl nav neviena ierosinājuma.</p>
+{% endfor %}
 <p><a href="{% url 'groups:list' %}">← Atpakaļ uz grupām</a></p>
 {% endblock %}

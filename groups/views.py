@@ -1,6 +1,8 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
+from activities.services import activity_overview
+
 from .forms import GroupForm, JoinForm
 from .services import AlreadyMember, InvalidInviteCode, create_group, join_group
 
@@ -44,5 +46,11 @@ def group_detail(request, pk):
     group = get_object_or_404(request.user.member_groups, pk=pk)
     memberships = group.memberships.select_related("user").order_by("joined_at")
     return render(
-        request, "groups/detail.html", {"group": group, "memberships": memberships}
+        request,
+        "groups/detail.html",
+        {
+            "group": group,
+            "memberships": memberships,
+            "activities": activity_overview(group, request.user),
+        },
     )
