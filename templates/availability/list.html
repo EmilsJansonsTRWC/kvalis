@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Mana pieejamība{% endblock %}
+{% block content %}
+<h1>Mana pieejamība</h1>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Pievienot laiku</button>
+</form>
+<h2>Nākamie brīvie laiki</h2>
+{% for slot in slots %}
+  <article>
+    {{ slot.start_at|date:"d.m.Y H:i" }} - {{ slot.end_at|date:"d.m.Y H:i" }}
+    <form method="post" action="{% url 'availability:delete' slot.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="secondary outline">Dzēst</button>
+    </form>
+  </article>
+{% empty %}
+  <p>Vēl nav pievienots neviens laiks.</p>
+{% endfor %}
+{% endblock %}

@@ -13,6 +13,7 @@
     <ul>
       {% if user.is_authenticated %}
         <li>{{ user.username }}</li>
+        <li><a href="{% url 'availability:list' %}">Pieejamība</a></li>
         <li>
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
