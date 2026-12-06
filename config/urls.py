@@ -7,5 +7,6 @@ urlpatterns = [
     path("accounts/", include("django.contrib.auth.urls")),
     path("availability/", include("availability.urls")),
     path("activities/", include("activities.urls")),
+    path("scheduler/", include("scheduler.urls")),
     path("", include("groups.urls")),
 ]

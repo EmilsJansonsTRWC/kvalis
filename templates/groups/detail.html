@@ -10,6 +10,7 @@
   {% endfor %}
 </ul>
 <h2>Aktivitātes</h2>
+<p><a href="{% url 'scheduler:schedule' group.pk %}">Skatīt saplānotos laikus</a></p>
 <p><a role="button" href="{% url 'activities:create' group.pk %}">Ierosināt aktivitāti</a></p>
 {% for item in activities %}
   <article>

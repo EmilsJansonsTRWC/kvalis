@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Saplānotie laiki{% endblock %}
+{% block content %}
+<h1>Saplānotie laiki: {{ group.name }}</h1>
+{% for item in items %}
+  <article>
+    <header>
+      <strong>{{ item.event.activity.title }}</strong>
+      <small>({{ item.event.activity.get_status_display }})</small>
+    </header>
+    <p>{{ item.event.start_at|date:"d.m.Y H:i" }} - {{ item.event.end_at|date:"H:i" }}</p>
+    <p>Apstiprinājuši: {{ item.confirmed_count }} no {{ item.participants|length }}</p>
+    <ul>
+      {% for p in item.participants %}
+        <li>{{ p.user.username }} {% if p.confirmed %}(apstiprināts){% else %}(gaida){% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% if item.can_answer %}
+      <form method="post" action="{% url 'scheduler:confirm' item.event.pk %}">
+        {% csrf_token %}
+        <button type="submit">Apstiprināt</button>
+      </form>
+      <form method="post" action="{% url 'scheduler:decline' item.event.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="secondary outline">Nevaru piedalīties</button>
+      </form>
+    {% endif %}
+  </article>
+{% empty %}
+  <p>Vēl nav neviena saplānota laika. Atzīmē savu pieejamību un interesi par aktivitātēm.</p>
+{% endfor %}
+<p><a href="{% url 'groups:detail' group.pk %}">← Atpakaļ uz grupu</a></p>
+{% endblock %}

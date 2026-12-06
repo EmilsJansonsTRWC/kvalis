@@ -3,6 +3,8 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from scheduler.services import recalculate_for_user
+
 from .forms import SlotForm
 from .services import InvalidSlot, add_slot, delete_slot
 
@@ -19,6 +21,7 @@ def slot_list(request):
         except InvalidSlot as error:
             form.add_error(None, str(error))
         else:
+            recalculate_for_user(request.user)
             return redirect("availability:list")
     slots = request.user.availability_slots.filter(end_at__gt=timezone.now())
     return render(request, "availability/list.html", {"form": form, "slots": slots})
@@ -28,4 +31,5 @@ def slot_list(request):
 @require_POST
 def slot_delete(request, pk):
     delete_slot(request.user, pk)
+    recalculate_for_user(request.user)
     return redirect("availability:list")
