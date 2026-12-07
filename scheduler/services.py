@@ -6,7 +6,8 @@ from django.utils import timezone
 from activities.models import Activity
 from activities.services import respond
 from availability.intervals import merge_intervals, subtract_interval
-from availability.models import AvailabilitySlot
+from availability.models import AvailabilitySlot, RecurringAvailability
+from availability.recurrence import expand_weekly
 from groups.models import Membership
 
 from .core import ActivityRequest, schedule
@@ -59,6 +60,12 @@ def recalculate_group(group, now=None):
     raw = {user_id: [] for user_id in member_ids}
     for slot in AvailabilitySlot.objects.filter(user_id__in=member_ids, end_at__gt=now):
         raw[slot.user_id].append((slot.start_at, slot.end_at))
+    rules = {user_id: [] for user_id in member_ids}
+    for rule in RecurringAvailability.objects.filter(user_id__in=member_ids):
+        rules[rule.user_id].append((rule.weekday, rule.start_time, rule.end_time))
+    tz = timezone.get_current_timezone()
+    for user_id, user_rules in rules.items():
+        raw[user_id].extend(expand_weekly(user_rules, window, tz))
     availability = {user_id: merge_intervals(slots) for user_id, slots in raw.items()}
 
     # 2. Noņem laiku, kas jau aizņemts ar apstiprinātām aktivitātēm (jebkurā grupā)

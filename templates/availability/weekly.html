@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Atkārtota pieejamība{% endblock %}
+{% block content %}
+<h1>Atkārtota pieejamība</h1>
+<p>Piemēram, "katru otrdienu 18:00-22:00". Tas attiecas uz nākamajām 90 dienām.</p>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Pievienot noteikumu</button>
+</form>
+<h2>Mani noteikumi</h2>
+{% for rule in rules %}
+  <article>
+    {{ rule.get_weekday_display }} {{ rule.start_time|time:"H:i" }} - {{ rule.end_time|time:"H:i" }}
+    <form method="post" action="{% url 'availability:weekly_delete' rule.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="secondary outline">Dzēst</button>
+    </form>
+  </article>
+{% empty %}
+  <p>Vēl nav neviena noteikuma.</p>
+{% endfor %}
+<p><a href="{% url 'availability:list' %}">← Vienreizējie laiki</a></p>
+{% endblock %}

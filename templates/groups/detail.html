@@ -3,12 +3,29 @@
 {% block content %}
 <h1>{{ group.name }}</h1>
 <p>Uzaicinājuma kods: <strong>{{ group.invite_code }}</strong></p>
+
 <h2>Dalībnieki</h2>
 <ul>
   {% for m in memberships %}
-    <li>{{ m.user.username }} ({{ m.get_role_display }})</li>
+    <li>
+      {{ m.user.username }} ({{ m.get_role_display }})
+      {% if is_admin and m.user_id != user.id %}
+        <form method="post" style="display:inline"
+              action="{% url 'groups:remove_member' group.pk m.user_id %}"
+              onsubmit="return confirm('Noņemt dalībnieku?')">
+          {% csrf_token %}
+          <button type="submit" class="secondary outline">Noņemt</button>
+        </form>
+      {% endif %}
+    </li>
   {% endfor %}
 </ul>
+<form method="post" action="{% url 'groups:leave' group.pk %}"
+      onsubmit="return confirm('Vai tiešām atstāt grupu?')">
+  {% csrf_token %}
+  <button type="submit" class="contrast outline">Atstāt grupu</button>
+</form>
+
 <h2>Aktivitātes</h2>
 <p><a href="{% url 'scheduler:schedule' group.pk %}">Skatīt saplānotos laikus</a></p>
 <p><a role="button" href="{% url 'activities:create' group.pk %}">Ierosināt aktivitāti</a></p>

@@ -2,6 +2,7 @@
 {% block title %}Mana pieejamība{% endblock %}
 {% block content %}
 <h1>Mana pieejamība</h1>
+<p><a href="{% url 'availability:weekly' %}">Atkārtota pieejamība (katru nedēļu) →</a></p>
 <form method="post">
   {% csrf_token %}
   {{ form.as_p }}

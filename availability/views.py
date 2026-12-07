@@ -5,8 +5,15 @@ from django.views.decorators.http import require_POST
 
 from scheduler.services import recalculate_for_user
 
-from .forms import SlotForm
-from .services import InvalidSlot, add_slot, delete_slot
+from .forms import RuleForm, SlotForm
+from .services import (
+    InvalidRule,
+    InvalidSlot,
+    add_rule,
+    add_slot,
+    delete_rule,
+    delete_slot,
+)
 
 
 @login_required
@@ -33,3 +40,27 @@ def slot_delete(request, pk):
     delete_slot(request.user, pk)
     recalculate_for_user(request.user)
     return redirect("availability:list")
+
+
+@login_required
+def weekly_list(request):
+    """Atkārtotie nedēļas noteikumi un jauna noteikuma pievienošana."""
+    form = RuleForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            add_rule(request.user, **form.cleaned_data)
+        except InvalidRule as error:
+            form.add_error(None, str(error))
+        else:
+            recalculate_for_user(request.user)
+            return redirect("availability:weekly")
+    rules = request.user.recurring_rules.all()
+    return render(request, "availability/weekly.html", {"form": form, "rules": rules})
+
+
+@login_required
+@require_POST
+def weekly_delete(request, pk):
+    delete_rule(request.user, pk)
+    recalculate_for_user(request.user)
+    return redirect("availability:weekly")
