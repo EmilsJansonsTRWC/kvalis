@@ -1,7 +1,10 @@
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+
+from activities.models import Activity
 
 from .models import ScheduledEvent
 from .services import (
@@ -9,6 +12,7 @@ from .services import (
     NotPending,
     confirm_event,
     decline_event,
+    explain_activity,
     schedule_overview,
 )
 
@@ -43,3 +47,29 @@ def event_decline(request, pk):
     except (NotParticipant, NotPending):
         raise Http404
     return redirect("scheduler:schedule", group_pk=group_pk)
+
+
+@login_required
+def activity_diagnosis(request, pk):
+    """Parāda, kāpēc aktivitāti nevar saplānot. Redzams tikai grupas dalībniekiem."""
+    activity = get_object_or_404(
+        Activity, pk=pk, group__in=request.user.member_groups.all()
+    )
+    diagnosis = explain_activity(activity)
+    if diagnosis is None:
+        raise Http404
+
+    involved = set(diagnosis.no_availability) | set(diagnosis.blockers)
+    users = get_user_model().objects.in_bulk(involved)
+    context = {
+        "activity": activity,
+        "diagnosis": diagnosis,
+        "no_time_users": [users[u] for u in sorted(diagnosis.no_availability)],
+        "blockers": [
+            {"user": users[u], "start": slot[0], "end": slot[1]}
+            for u, slot in diagnosis.blockers.items()
+        ],
+        "longest_min": int(diagnosis.longest_common.total_seconds() // 60),
+        "shortfall_min": int(diagnosis.shortfall.total_seconds() // 60),
+    }
+    return render(request, "scheduler/diagnosis.html", context)

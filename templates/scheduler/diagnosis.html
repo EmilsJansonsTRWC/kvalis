@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Kāpēc nevar saplānot{% endblock %}
+{% block content %}
+<h1>Kāpēc "{{ activity.title }}" nevar saplānot?</h1>
+
+<p>
+  Vajadzīgais ilgums: <strong>{{ activity.duration_min }} min</strong>.
+  Garākais laiks, kad visi ieinteresētie ir brīvi vienlaikus:
+  <strong>{{ longest_min }} min</strong>
+  {% if shortfall_min %}(trūkst {{ shortfall_min }} min){% endif %}.
+</p>
+
+{% if no_time_users %}
+  <h2>Dalībnieki bez brīvā laika</h2>
+  <p>Šiem dalībniekiem nākamajās 90 dienās nav atzīmēts neviens brīvs laiks:</p>
+  <ul>
+    {% for u in no_time_users %}<li>{{ u.username }}</li>{% endfor %}
+  </ul>
+{% endif %}
+
+{% if blockers %}
+  <h2>Kas traucē</h2>
+  <p>Ja šis dalībnieks nepiedalītos, aktivitāti varētu saplānot:</p>
+  <ul>
+    {% for b in blockers %}
+      <li>
+        <strong>{{ b.user.username }}</strong>:
+        {{ b.start|date:"d.m.Y H:i" }} - {{ b.end|date:"H:i" }}
+      </li>
+    {% endfor %}
+  </ul>
+  <p>Vari arī pajautāt šiem dalībniekiem, vai viņi var pievienot vairāk brīvā laika.</p>
+{% elif not no_time_users %}
+  <p>Neviens atsevišķs dalībnieks netraucē. Mēģini pievienot vairāk brīvā laika vai samazināt aktivitātes ilgumu.</p>
+{% endif %}
+
+<p><a href="{% url 'groups:detail' activity.group_id %}">← Atpakaļ uz grupu</a></p>
+{% endblock %}

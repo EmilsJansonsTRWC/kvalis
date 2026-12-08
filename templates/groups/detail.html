@@ -40,6 +40,9 @@
       Ilgums: {{ item.activity.duration_min }} min ·
       Interesē: {{ item.interested_count }} (vajag vismaz {{ item.activity.min_participants }})
     </p>
+        {% if item.activity.status == "unschedulable" %}
+      <p><a href="{% url 'scheduler:diagnosis' item.activity.pk %}">Kāpēc nevar saplānot?</a></p>
+    {% endif %}
     <form method="post" action="{% url 'activities:respond' item.activity.pk %}">
       {% csrf_token %}
       <button name="interested" value="1" {% if item.my_response is not True %}class="outline"{% endif %}>Interesē</button>
