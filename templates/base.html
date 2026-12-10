@@ -12,7 +12,7 @@
     <ul><li><strong><a href="{% url 'groups:list' %}">TimeSync</a></strong></li></ul>
     <ul>
       {% if user.is_authenticated %}
-        <li>{{ user.username }}</li>
+        <li><a href="{% url 'profile' %}">{{ user.username }}</a></li>
         <li><a href="{% url 'availability:list' %}">Pieejamība</a></li>
         <li>
           <a href="{% url 'notifications:list' %}">Paziņojumi{% if unread_count %} ({{ unread_count }}){% endif %}</a>

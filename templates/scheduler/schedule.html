@@ -2,6 +2,10 @@
 {% block title %}Saplānotie laiki{% endblock %}
 {% block content %}
 <h1>Saplānotie laiki: {{ group.name }}</h1>
+<p>
+  <a href="{% url 'scheduler:export_group' group.pk %}">Lejupielādēt šīs grupas laikus (.ics)</a> ·
+  <a href="{% url 'scheduler:export' %}">Visi mani laiki (.ics)</a>
+</p>
 {% for item in items %}
   <article>
     <header>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Profils{% endblock %}
+{% block content %}
+<h1>Mans profils</h1>
+{% if saved %}<p><ins>Profils saglabāts.</ins></p>{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Saglabāt</button>
+</form>
+<p><a href="{% url 'password_change' %}">Mainīt paroli</a></p>
+{% endblock %}

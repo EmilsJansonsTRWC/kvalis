@@ -13,3 +13,13 @@ class RegisterForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("username", "email")
+
+
+class ProfileForm(forms.ModelForm):
+    """Lietotāja profila rediģēšana (FR-03)."""
+
+    email = forms.EmailField(label="E-pasts")
+
+    class Meta:
+        model = User
+        fields = ("username", "email")
