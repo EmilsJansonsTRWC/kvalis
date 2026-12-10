@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Paziņojumi{% endblock %}
+{% block content %}
+<h1>Paziņojumi</h1>
+{% if unread_count %}
+  <form method="post" action="{% url 'notifications:read_all' %}">
+    {% csrf_token %}
+    <button type="submit" class="secondary outline">Atzīmēt visus kā izlasītus</button>
+  </form>
+{% endif %}
+{% for n in notifications %}
+  <article>
+    <p>
+      {% if not n.is_read %}<strong>●</strong>{% endif %}
+      {{ n.message }}
+    </p>
+    <small>{{ n.created_at|date:"d.m.Y H:i" }}</small>
+    {% if n.group_id %}
+      · <a href="{% url 'scheduler:schedule' n.group_id %}">Atvērt grupas laikus</a>
+    {% endif %}
+    {% if not n.is_read %}
+      <form method="post" action="{% url 'notifications:read' n.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="secondary outline">Izlasīts</button>
+      </form>
+    {% endif %}
+  </article>
+{% empty %}
+  <p>Paziņojumu vēl nav.</p>
+{% endfor %}
+{% endblock %}

@@ -13,6 +13,7 @@ from availability.intervals import (
 from availability.models import AvailabilitySlot, RecurringAvailability
 from availability.recurrence import expand_weekly
 from groups.models import Membership
+from notifications.services import describe_time, notify
 
 from .core import ActivityRequest, schedule
 from .diagnostics import diagnose
@@ -86,23 +87,33 @@ def _request_for(activity, member_ids) -> ActivityRequest:
     )
 
 
-def _store_assignment(activity, assignment) -> None:
-    """Saglabā piešķirto laiku; nemainīta laika gadījumā saglabā apstiprinājumus."""
+def _store_assignment(activity, assignment):
+    """Saglabā piešķirto laiku; nemainīta laika gadījumā saglabā apstiprinājumus.
+
+    Atgriež (izmaiņas veids, jauno dalībnieku id kopa). Izmaiņas veids ir
+    "created", "changed" vai "unchanged".
+    """
     event = ScheduledEvent.objects.filter(activity=activity).first()
+    had_event = event is not None
     if event and (event.start_at, event.end_at) != (assignment.start, assignment.end):
         event.delete()  # laiks mainījies: apstiprinājumi jāsāk no jauna
         event = None
+
+    change = "unchanged"
     if event is None:
         event = ScheduledEvent.objects.create(
             activity=activity, start_at=assignment.start, end_at=assignment.end
         )
+        change = "changed" if had_event else "created"
 
     wanted = set(assignment.participants)
     event.participants.exclude(user_id__in=wanted).delete()
     existing = set(event.participants.values_list("user_id", flat=True))
+    added = wanted - existing
     ScheduledParticipant.objects.bulk_create(
-        [ScheduledParticipant(event=event, user_id=u) for u in wanted - existing]
+        [ScheduledParticipant(event=event, user_id=u) for u in added]
     )
+    return change, added
 
 
 @transaction.atomic
@@ -110,7 +121,8 @@ def recalculate_group(group, now=None):
     """Pārrēķina grupas visu neapstiprināto aktivitāšu laikus (FR-27).
 
     Apstiprinātās aktivitātes netiek mainītas, un to laiks tiek noņemts
-    dalībnieku brīvajam laikam visās viņu grupās (FR-23).
+    dalībnieku brīvajam laikam visās viņu grupās (FR-23). Dalībniekiem tiek
+    sūtīti paziņojumi par jaunu, mainītu vai zudušu laiku (FR-29).
     """
     now = now or timezone.now()
     window, member_ids, availability = _build_availability(group, now)
@@ -124,14 +136,41 @@ def recalculate_group(group, now=None):
 
     result = schedule(list(requests.values()), availability, window)
 
-    # Saglabā rezultātu un atjauno statusus (FR-21)
+    # Saglabā rezultātu, atjauno statusus (FR-21) un sūta paziņojumus (FR-29)
     for activity in activities:
         assignment = result.get(activity.pk)
         if assignment:
-            _store_assignment(activity, assignment)
+            change, added = _store_assignment(activity, assignment)
+            when = describe_time(assignment.start, assignment.end)
+            if change == "created":
+                notify(
+                    assignment.participants,
+                    f"Aktivitāte “{activity.title}” saplānota: {when}. Lūdzu apstiprini.",
+                    group,
+                )
+            elif change == "changed":
+                notify(
+                    assignment.participants,
+                    f"Aktivitātes “{activity.title}” laiks mainīts: {when}. "
+                    "Lūdzu apstiprini vēlreiz.",
+                    group,
+                )
+            elif added:
+                notify(
+                    added,
+                    f"Tu esi pievienots aktivitātei “{activity.title}”: {when}.",
+                    group,
+                )
             activity.status = Activity.Status.SCHEDULED
         else:
-            ScheduledEvent.objects.filter(activity=activity).delete()
+            old_event = ScheduledEvent.objects.filter(activity=activity).first()
+            if old_event:
+                notify(
+                    old_event.participants.values_list("user_id", flat=True),
+                    f"Aktivitāti “{activity.title}” vairs nevar saplānot.",
+                    group,
+                )
+                old_event.delete()
             enough_interest = (
                 len(requests[activity.pk].participants) >= activity.min_participants
             )
@@ -195,6 +234,12 @@ def confirm_event(event, user) -> ScheduledParticipant:
         activity = event.activity
         activity.status = Activity.Status.CONFIRMED
         activity.save(update_fields=["status"])
+        notify(
+            event.participants.values_list("user_id", flat=True),
+            f"Aktivitāte “{activity.title}” apstiprināta: "
+            f"{describe_time(event.start_at, event.end_at)}.",
+            activity.group,
+        )
     return participant
 
 

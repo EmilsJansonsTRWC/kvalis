@@ -15,6 +15,9 @@
         <li>{{ user.username }}</li>
         <li><a href="{% url 'availability:list' %}">Pieejamība</a></li>
         <li>
+          <a href="{% url 'notifications:list' %}">Paziņojumi{% if unread_count %} ({{ unread_count }}){% endif %}</a>
+        </li>
+        <li>
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
             <button type="submit" class="secondary outline">Iziet</button>

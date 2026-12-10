@@ -8,5 +8,6 @@ urlpatterns = [
     path("availability/", include("availability.urls")),
     path("activities/", include("activities.urls")),
     path("scheduler/", include("scheduler.urls")),
+    path("notifications/", include("notifications.urls")),
     path("", include("groups.urls")),
 ]
