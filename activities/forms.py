@@ -9,8 +9,17 @@ class ActivityForm(forms.Form):
         label="Apraksts", required=False, widget=forms.Textarea(attrs={"rows": 3})
     )
     duration_min = forms.IntegerField(
-        label="Ilgums (minūtēs)", min_value=MIN_DURATION, max_value=MAX_DURATION, initial=120
+        label="Ilgums (minūtēs)",
+        min_value=MIN_DURATION,
+        max_value=MAX_DURATION,
+        initial=120,
     )
     min_participants = forms.IntegerField(
-        label="Minimālais dalībnieku skaits", min_value=MIN_PARTICIPANTS, initial=2
+        label="Minimālais dalībnieku skaits",
+        min_value=MIN_PARTICIPANTS,
+        initial=2,
+        help_text=(
+            "Cik dalībnieku pietiek, lai aktivitāti rīkotu. Plānotājs meklēs laiku, "
+            "kad var piedalīties pēc iespējas vairāk ieinteresēto."
+        ),
     )

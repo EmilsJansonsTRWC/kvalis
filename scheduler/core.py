@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -16,7 +17,7 @@ class ActivityRequest:
     id: int
     duration: timedelta
     participants: frozenset  # ieinteresēto lietotāju id
-    min_participants: int
+    min_participants: int  # cik dalībnieku pietiek, lai aktivitāti rīkotu
 
 
 @dataclass(frozen=True)
@@ -26,26 +27,54 @@ class Assignment:
     activity_id: int
     start: datetime
     end: datetime
-    participants: frozenset
+    participants: frozenset  # dalībnieki, kas šajā laikā var piedalīties
 
 
-def common_windows(participants, availability: dict) -> list[Interval]:
-    """Laika posmi, kuros visi norādītie lietotāji ir brīvi vienlaikus."""
-    windows = None
+def find_best_slot(participants, duration: timedelta, availability: dict):
+    """Atrod laiku, kad vienlaikus var piedalīties vislielākais skaits dalībnieku.
+
+    Dalībnieks var piedalīties, ja kāds viņa brīvais intervāls [a, b) satur visu
+    aktivitāti, tas ir, ja aktivitātes sākums s atrodas intervālā [a, b - ilgums].
+    Uzdevums ir atrast punktu s, kurā pārklājas visvairāk šādu intervālu; ja tādu
+    punktu ir vairāki, tiek ņemts agrākais (FR-22, FR-25).
+
+    Atgriež (sākums, dalībnieku kopa) vai None, ja neviens nevar piedalīties.
+    """
+    events = []
     for user in participants:
-        slots = availability.get(user, [])
-        windows = slots if windows is None else intersect_intervals(windows, slots)
-        if not windows:
-            return []
-    return windows or []
+        for start, end in availability.get(user, []):
+            if end - start >= duration:
+                events.append((start, 0, user))  # sākuma pozīciju diapazons atveras
+                events.append((end - duration, 1, user))  # un aizveras
+    # Vienā laikā sākumi tiek apstrādāti pirms beigām, jo diapazoni ir slēgti
+    events.sort(key=lambda event: (event[0], event[1]))
+
+    active: Counter = Counter()
+    best_count = 0
+    best = None
+    for moment, kind, user in events:
+        if kind == 0:
+            active[user] += 1
+            if len(active) > best_count:  # stingri lielāks, tātad agrākais laiks uzvar
+                best_count = len(active)
+                best = (moment, frozenset(active))
+        else:
+            active[user] -= 1
+            if active[user] == 0:
+                del active[user]
+    return best
 
 
-def earliest_slot(request: ActivityRequest, availability: dict) -> Interval | None:
-    """Agrākais intervāls, kurā aktivitāte ietilpst visiem dalībniekiem (FR-22)."""
-    for start, end in common_windows(request.participants, availability):
-        if end - start >= request.duration:
-            return (start, start + request.duration)
-    return None
+def best_slot(request: ActivityRequest, availability: dict):
+    """Labākais laiks aktivitātei vai None, ja netiek sasniegts minimālais skaits.
+
+    Atgriež (sākums, beigas, dalībnieku kopa).
+    """
+    found = find_best_slot(request.participants, request.duration, availability)
+    if found is None or len(found[1]) < request.min_participants:
+        return None
+    start, attendees = found
+    return start, start + request.duration, attendees
 
 
 def schedule(
@@ -75,26 +104,25 @@ def schedule(
     while pending:
         best = None
         for request in pending:
-            slot = earliest_slot(request, remaining)
+            slot = best_slot(request, remaining)
             if slot is None:
                 continue
+            start, end, attendees = slot
             # Agrākās beigas; ja vienādi, vairāk dalībnieku; tad mazākais id
-            key = (slot[1], -len(request.participants), request.id)
+            key = (end, -len(attendees), request.id)
             if best is None or key < best[0]:
                 best = (key, request, slot)
         if best is None:
             break
 
-        _, request, slot = best
+        _, request, (start, end, attendees) = best
         assignments[request.id] = Assignment(
-            activity_id=request.id,
-            start=slot[0],
-            end=slot[1],
-            participants=request.participants,
+            activity_id=request.id, start=start, end=end, participants=attendees
         )
         pending.remove(request)
-        # Piešķirtais laiks vairs nav pieejams šiem dalībniekiem (FR-23)
-        for user in request.participants:
-            remaining[user] = subtract_interval(remaining[user], slot)
+        # Piešķirtais laiks vairs nav pieejams tiem, kas piedalīsies (FR-23);
+        # tie, kas nepiedalās, paliek brīvi citām aktivitātēm
+        for user in attendees:
+            remaining[user] = subtract_interval(remaining[user], (start, end))
 
     return assignments

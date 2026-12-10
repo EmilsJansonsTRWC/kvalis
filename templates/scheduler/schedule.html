@@ -14,6 +14,11 @@
     </header>
     <p>{{ item.event.start_at|date:"d.m.Y H:i" }} - {{ item.event.end_at|date:"H:i" }}</p>
     <p>Apstiprinājuši: {{ item.confirmed_count }} no {{ item.participants|length }}</p>
+    {% if item.missing %}
+      <p><small>Nevar piedalīties (laiks neder):
+        {% for u in item.missing %}{{ u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      </small></p>
+    {% endif %}
     <ul>
       {% for p in item.participants %}
         <li>{{ p.user.username }} {% if p.confirmed %}(apstiprināts){% else %}(gaida){% endif %}</li>

@@ -90,8 +90,8 @@ def _request_for(activity, member_ids) -> ActivityRequest:
 def _store_assignment(activity, assignment):
     """Saglabā piešķirto laiku; nemainīta laika gadījumā saglabā apstiprinājumus.
 
-    Atgriež (izmaiņas veids, jauno dalībnieku id kopa). Izmaiņas veids ir
-    "created", "changed" vai "unchanged".
+    Atgriež (izmaiņas veids, pievienotie dalībnieki, noņemtie dalībnieki).
+    Izmaiņas veids ir "created", "changed" vai "unchanged".
     """
     event = ScheduledEvent.objects.filter(activity=activity).first()
     had_event = event is not None
@@ -107,13 +107,14 @@ def _store_assignment(activity, assignment):
         change = "changed" if had_event else "created"
 
     wanted = set(assignment.participants)
-    event.participants.exclude(user_id__in=wanted).delete()
     existing = set(event.participants.values_list("user_id", flat=True))
     added = wanted - existing
+    removed = existing - wanted
+    event.participants.filter(user_id__in=removed).delete()
     ScheduledParticipant.objects.bulk_create(
         [ScheduledParticipant(event=event, user_id=u) for u in added]
     )
-    return change, added
+    return change, added, removed
 
 
 @transaction.atomic
@@ -140,8 +141,9 @@ def recalculate_group(group, now=None):
     for activity in activities:
         assignment = result.get(activity.pk)
         if assignment:
-            change, added = _store_assignment(activity, assignment)
+            change, added, removed = _store_assignment(activity, assignment)
             when = describe_time(assignment.start, assignment.end)
+            interested = requests[activity.pk].participants
             if change == "created":
                 notify(
                     assignment.participants,
@@ -159,6 +161,23 @@ def recalculate_group(group, now=None):
                 notify(
                     added,
                     f"Tu esi pievienots aktivitātei “{activity.title}”: {when}.",
+                    group,
+                )
+
+            # Ieinteresētie, kuriem šis laiks neder, par to tiek informēti
+            missing = interested - assignment.participants
+            if change != "unchanged" and missing:
+                notify(
+                    missing,
+                    f"Aktivitāte “{activity.title}” saplānota {when}, bet šis laiks "
+                    "tev neder, tāpēc tu tajā nepiedalīsies.",
+                    group,
+                )
+            if removed & interested:
+                notify(
+                    removed & interested,
+                    f"Aktivitātē “{activity.title}” vairs nevari piedalīties: "
+                    f"laiks {when} tev vairs neder.",
                     group,
                 )
             activity.status = Activity.Status.SCHEDULED
@@ -253,22 +272,35 @@ def decline_event(event, user, now=None) -> None:
 
 
 def schedule_overview(group, user, now=None) -> list[dict]:
-    """Grupas saplānotie laiki hronoloģiskā secībā (FR-28)."""
+    """Grupas saplānotie laiki hronoloģiskā secībā (FR-28).
+
+    Katram notikumam tiek norādīti arī ieinteresētie, kuri tajā nevar piedalīties.
+    """
     now = now or timezone.now()
+    member_ids = set(
+        Membership.objects.filter(group=group).values_list("user_id", flat=True)
+    )
     events = (
         ScheduledEvent.objects.filter(activity__group=group, end_at__gt=now)
         .select_related("activity")
-        .prefetch_related("participants__user")
+        .prefetch_related("participants__user", "activity__responses__user")
         .order_by("start_at")
     )
     items = []
     for event in events:
         participants = list(event.participants.all())
+        attending = {p.user_id for p in participants}
         mine = next((p for p in participants if p.user_id == user.pk), None)
+        missing = [
+            r.user
+            for r in event.activity.responses.all()
+            if r.interested and r.user_id in member_ids and r.user_id not in attending
+        ]
         items.append(
             {
                 "event": event,
                 "participants": participants,
+                "missing": missing,
                 "confirmed_count": sum(1 for p in participants if p.confirmed),
                 "can_answer": (
                     mine is not None

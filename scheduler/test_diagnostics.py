@@ -28,35 +28,34 @@ def test_user_missing_from_availability_is_reported():
     assert result.no_availability == frozenset({2})
 
 
-def test_blocker_is_the_user_whose_removal_makes_it_possible():
+def test_best_attendance_and_absent_user():
     availability = {
         1: [(dt(9), dt(13))],
         2: [(dt(9), dt(13))],
         3: [(dt(15), dt(16))],
     }
-    result = diagnose(req(1, {1, 2, 3}), availability)
-    assert result.blockers == {3: (dt(9), dt(10))}
+    result = diagnose(req(1, {1, 2, 3}, min_participants=3), availability)
+    assert result.best_attendance == 2
+    assert result.best_start == dt(9)
+    assert result.best_end == dt(10)
+    assert result.attendees == frozenset({1, 2})
+    assert result.absent == frozenset({3})
+    assert result.shortfall == 1
 
 
-def test_no_blockers_when_minimum_participants_would_not_be_met():
-    availability = {1: [(dt(9), dt(10))], 2: [(dt(12), dt(13))]}
-    result = diagnose(req(1, {1, 2}), availability)
-    assert result.blockers == {}
+def test_nobody_available_gives_no_best_slot():
+    result = diagnose(req(1, {1, 2}), {})
+    assert result.best_attendance == 0
+    assert result.best_start is None
+    assert result.absent == frozenset({1, 2})
 
 
-def test_longest_common_window_and_shortfall():
-    availability = {1: [(dt(9), dt(13))], 2: [(dt(11), dt(14))]}
-    result = diagnose(req(3, {1, 2}), availability)
-    assert result.longest_common == timedelta(hours=2)
-    assert result.shortfall == timedelta(hours=1)
-
-
-def test_shortfall_is_zero_when_activity_fits():
+def test_shortfall_is_zero_when_minimum_is_met():
     availability = {1: [(dt(9), dt(13))], 2: [(dt(9), dt(13))]}
-    result = diagnose(req(2, {1, 2}), availability)
-    assert result.shortfall == timedelta(0)
+    assert diagnose(req(1, {1, 2}), availability).shortfall == 0
 
 
-def test_no_common_time_gives_zero_longest_window():
-    availability = {1: [(dt(9), dt(10))], 2: [(dt(12), dt(13))]}
-    assert diagnose(req(1, {1, 2}), availability).longest_common == timedelta(0)
+def test_interval_shorter_than_duration_does_not_count():
+    availability = {1: [(dt(9), dt(10))], 2: [(dt(9), dt(10))]}
+    result = diagnose(req(3, {1, 2}), availability)
+    assert result.best_attendance == 0

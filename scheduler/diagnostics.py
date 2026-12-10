@@ -1,9 +1,7 @@
-from dataclasses import dataclass, replace
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime
 
-from availability.intervals import Interval
-
-from .core import ActivityRequest, common_windows, earliest_slot
+from .core import ActivityRequest, find_best_slot
 
 
 @dataclass(frozen=True)
@@ -11,41 +9,42 @@ class Diagnosis:
     """Skaidrojums, kāpēc aktivitāti nevar saplānot."""
 
     activity_id: int
+    needed: int  # minimālais dalībnieku skaits
+    best_attendance: int  # lielākais skaits, kas var piedalīties vienlaikus
+    best_start: datetime | None  # laiks, kurā piedalīties var visvairāk
+    best_end: datetime | None
+    attendees: frozenset  # kas var piedalīties labākajā laikā
+    absent: frozenset  # ieinteresētie, kas labākajā laikā nevar piedalīties
     no_availability: frozenset  # dalībnieki, kuriem horizontā nav neviena brīva laika
-    longest_common: timedelta  # garākais laiks, kad visi dalībnieki ir brīvi vienlaikus
-    shortfall: timedelta  # par cik tas ir īsāks nekā vajadzīgais ilgums (0, ja pietiek)
-    blockers: dict  # dalībnieka id -> agrākais laiks, ja šis dalībnieks nepiedalītos
+
+    @property
+    def shortfall(self) -> int:
+        """Cik dalībnieku trūkst līdz minimumam."""
+        return max(self.needed - self.best_attendance, 0)
 
 
 def diagnose(request: ActivityRequest, availability: dict) -> Diagnosis:
-    """Izskaidro, kāpēc aktivitātei neizdodas atrast kopīgu laiku.
+    """Izskaidro, kāpēc aktivitātei neizdodas atrast laiku ar pietiekamu dalībnieku skaitu.
 
     availability: lietotāja id -> atlikušais brīvais laiks (pēc jau piešķirtajām
-    aktivitātēm). Dalībnieks ir "traucētājs", ja bez viņa aktivitāti varētu
-    saplānot un joprojām tiktu sasniegts minimālais dalībnieku skaits.
+    aktivitātēm). Tiek parādīts labākais atrastais laiks un tie dalībnieki, kuri
+    tajā nevar piedalīties, jo tieši viņu laika trūkst.
     """
     users = request.participants
-
-    no_availability = frozenset(u for u in users if not availability.get(u))
-
-    longest = max(
-        (end - start for start, end in common_windows(users, availability)),
-        default=timedelta(0),
-    )
-    shortfall = max(request.duration - longest, timedelta(0))
-
-    blockers: dict[int, Interval] = {}
-    if len(users) - 1 >= request.min_participants:
-        for user in sorted(users):
-            smaller = replace(request, participants=users - {user})
-            slot = earliest_slot(smaller, availability)
-            if slot is not None:
-                blockers[user] = slot
+    found = find_best_slot(users, request.duration, availability)
+    if found is None:
+        best_start, best_end, attendees = None, None, frozenset()
+    else:
+        best_start, attendees = found
+        best_end = best_start + request.duration
 
     return Diagnosis(
         activity_id=request.id,
-        no_availability=no_availability,
-        longest_common=longest,
-        shortfall=shortfall,
-        blockers=blockers,
+        needed=request.min_participants,
+        best_attendance=len(attendees),
+        best_start=best_start,
+        best_end=best_end,
+        attendees=attendees,
+        absent=users - attendees,
+        no_availability=frozenset(u for u in users if not availability.get(u)),
     )

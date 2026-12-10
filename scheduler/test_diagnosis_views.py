@@ -14,7 +14,7 @@ from scheduler.services import recalculate_group
 
 @pytest.fixture
 def blocked(alice, bob, carol):
-    """Grupa, kurā aktivitāti nevar saplānot, jo carol ir brīva citā laikā."""
+    """Grupa, kurā aktivitāti nevar saplānot: vajag 3, bet carol ir brīva citā laikā."""
     group = create_group("Draugi", alice)
     join_group(bob, group.invite_code)
     join_group(carol, group.invite_code)
@@ -28,14 +28,14 @@ def blocked(alice, bob, carol):
     AvailabilitySlot.objects.create(
         user=carol, start_at=start + timedelta(hours=6), end_at=start + timedelta(hours=7)
     )
-    activity = create_activity(group, alice, "Boulings", "", 60, 2)
+    activity = create_activity(group, alice, "Boulings", "", 60, 3)
     respond(activity, bob, True)
     respond(activity, carol, True)
     recalculate_group(group)
     return group, activity
 
 
-def test_diagnosis_page_names_the_blocker(client, blocked, alice):
+def test_diagnosis_page_names_the_absent_user(client, blocked, alice):
     _, activity = blocked
     client.force_login(alice)
     response = client.get(reverse("scheduler:diagnosis", kwargs={"pk": activity.pk}))

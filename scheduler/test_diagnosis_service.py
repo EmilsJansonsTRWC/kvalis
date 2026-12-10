@@ -26,11 +26,11 @@ def group(alice, bob, carol):
     return g
 
 
-def test_explain_names_the_blocking_user(group, alice, bob, carol):
+def test_explain_names_the_absent_user(group, alice, bob, carol):
     free(alice, 9, 13)
     free(bob, 9, 13)
     free(carol, 15, 16)
-    activity = create_activity(group, alice, "Boulings", "", 60, 2)
+    activity = create_activity(group, alice, "Boulings", "", 60, 3)
     respond(activity, bob, True)
     respond(activity, carol, True)
     recalculate_group(group, now=NOW)
@@ -38,8 +38,9 @@ def test_explain_names_the_blocking_user(group, alice, bob, carol):
 
     diagnosis = explain_activity(activity, now=NOW)
 
-    assert diagnosis.blockers == {carol.pk: (dt(9), dt(10))}
-    assert diagnosis.no_availability == frozenset()
+    assert diagnosis.needed == 3
+    assert diagnosis.best_attendance == 2
+    assert diagnosis.absent == frozenset({carol.pk})
 
 
 def test_explain_reports_user_without_availability(group, alice, bob):

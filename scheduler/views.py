@@ -59,17 +59,13 @@ def activity_diagnosis(request, pk):
     if diagnosis is None:
         raise Http404
 
-    involved = set(diagnosis.no_availability) | set(diagnosis.blockers)
+    involved = diagnosis.absent | diagnosis.attendees | diagnosis.no_availability
     users = get_user_model().objects.in_bulk(involved)
     context = {
         "activity": activity,
         "diagnosis": diagnosis,
+        "attendees": [users[u] for u in sorted(diagnosis.attendees)],
+        "absent": [users[u] for u in sorted(diagnosis.absent)],
         "no_time_users": [users[u] for u in sorted(diagnosis.no_availability)],
-        "blockers": [
-            {"user": users[u], "start": slot[0], "end": slot[1]}
-            for u, slot in diagnosis.blockers.items()
-        ],
-        "longest_min": int(diagnosis.longest_common.total_seconds() // 60),
-        "shortfall_min": int(diagnosis.shortfall.total_seconds() // 60),
     }
     return render(request, "scheduler/diagnosis.html", context)
