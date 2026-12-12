@@ -16,6 +16,7 @@ class Diagnosis:
     attendees: frozenset  # kas var piedalīties labākajā laikā
     absent: frozenset  # ieinteresētie, kas labākajā laikā nevar piedalīties
     no_availability: frozenset  # dalībnieki, kuriem horizontā nav neviena brīva laika
+    deadline: datetime | None = None  # aktivitātes termiņš (ja ir)
 
     @property
     def shortfall(self) -> int:
@@ -27,11 +28,13 @@ def diagnose(request: ActivityRequest, availability: dict) -> Diagnosis:
     """Izskaidro, kāpēc aktivitātei neizdodas atrast laiku ar pietiekamu dalībnieku skaitu.
 
     availability: lietotāja id -> atlikušais brīvais laiks (pēc jau piešķirtajām
-    aktivitātēm). Tiek parādīts labākais atrastais laiks un tie dalībnieki, kuri
-    tajā nevar piedalīties, jo tieši viņu laika trūkst.
+    aktivitātēm). Tiek ņemts vērā aktivitātes termiņš. Tiek parādīts labākais
+    atrastais laiks un tie dalībnieki, kuri tajā nevar piedalīties.
     """
     users = request.participants
-    found = find_best_slot(users, request.duration, availability)
+    found = find_best_slot(
+        users, request.duration, availability, until=request.deadline
+    )
     if found is None:
         best_start, best_end, attendees = None, None, frozenset()
     else:
@@ -47,4 +50,5 @@ def diagnose(request: ActivityRequest, availability: dict) -> Diagnosis:
         attendees=attendees,
         absent=users - attendees,
         no_availability=frozenset(u for u in users if not availability.get(u)),
+        deadline=request.deadline,
     )

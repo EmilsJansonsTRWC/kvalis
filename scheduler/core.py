@@ -1,6 +1,6 @@
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from availability.intervals import (
     Interval,
@@ -8,6 +8,9 @@ from availability.intervals import (
     merge_intervals,
     subtract_interval,
 )
+
+# Aktivitātēm bez termiņa: lielākais iespējamais laiks, lai tās tiktu kārtotas pēdējās
+NO_DEADLINE = datetime.max.replace(tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,7 @@ class ActivityRequest:
     duration: timedelta
     participants: frozenset  # ieinteresēto lietotāju id
     min_participants: int  # cik dalībnieku pietiek, lai aktivitāti rīkotu
+    deadline: datetime | None = None  # vēlākais laiks, kad aktivitātei jābeidzas
 
 
 @dataclass(frozen=True)
@@ -30,7 +34,7 @@ class Assignment:
     participants: frozenset  # dalībnieki, kas šajā laikā var piedalīties
 
 
-def find_best_slot(participants, duration: timedelta, availability: dict):
+def find_best_slot(participants, duration: timedelta, availability: dict, until=None):
     """Atrod laiku, kad vienlaikus var piedalīties vislielākais skaits dalībnieku.
 
     Dalībnieks var piedalīties, ja kāds viņa brīvais intervāls [a, b) satur visu
@@ -38,11 +42,14 @@ def find_best_slot(participants, duration: timedelta, availability: dict):
     Uzdevums ir atrast punktu s, kurā pārklājas visvairāk šādu intervālu; ja tādu
     punktu ir vairāki, tiek ņemts agrākais (FR-22, FR-25).
 
+    until: ja norādīts, aktivitātei jābeidzas ne vēlāk par šo laiku (termiņš).
     Atgriež (sākums, dalībnieku kopa) vai None, ja neviens nevar piedalīties.
     """
     events = []
     for user in participants:
         for start, end in availability.get(user, []):
+            if until is not None:
+                end = min(end, until)
             if end - start >= duration:
                 events.append((start, 0, user))  # sākuma pozīciju diapazons atveras
                 events.append((end - duration, 1, user))  # un aizveras
@@ -70,7 +77,9 @@ def best_slot(request: ActivityRequest, availability: dict):
 
     Atgriež (sākums, beigas, dalībnieku kopa).
     """
-    found = find_best_slot(request.participants, request.duration, availability)
+    found = find_best_slot(
+        request.participants, request.duration, availability, until=request.deadline
+    )
     if found is None or len(found[1]) < request.min_participants:
         return None
     start, attendees = found
@@ -88,6 +97,9 @@ def schedule(
     window: plānošanas horizonts (sākums, beigas).
     Atgriež: aktivitātes id -> piešķīrums. Ja aktivitātes id nav rezultātā,
     to nevar saplānot.
+
+    Kārtība: vispirms aktivitātes ar tuvāko termiņu, tad tās, kas beidzas agrāk,
+    tad ar vairāk dalībniekiem, tad pēc id.
     """
     # Katram lietotājam: saplūdināts brīvais laiks, apgriezts līdz horizontam
     remaining = {
@@ -108,8 +120,7 @@ def schedule(
             if slot is None:
                 continue
             start, end, attendees = slot
-            # Agrākās beigas; ja vienādi, vairāk dalībnieku; tad mazākais id
-            key = (end, -len(attendees), request.id)
+            key = (request.deadline or NO_DEADLINE, end, -len(attendees), request.id)
             if best is None or key < best[0]:
                 best = (key, request, slot)
         if best is None:

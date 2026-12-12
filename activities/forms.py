@@ -23,3 +23,9 @@ class ActivityForm(forms.Form):
             "kad var piedalīties pēc iespējas vairāk ieinteresēto."
         ),
     )
+    deadline = forms.DateTimeField(
+        label="Jānotiek līdz (nav obligāti)",
+        required=False,
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        help_text="Plānotājs meklēs laiku tikai līdz šim brīdim.",
+    )

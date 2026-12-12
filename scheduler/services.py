@@ -84,6 +84,7 @@ def _request_for(activity, member_ids) -> ActivityRequest:
         duration=timedelta(minutes=activity.duration_min),
         participants=participants,
         min_participants=activity.min_participants,
+        deadline=activity.deadline,
     )
 
 

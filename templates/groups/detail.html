@@ -38,6 +38,7 @@
     {% if item.activity.description %}<p>{{ item.activity.description }}</p>{% endif %}
     <p>
       Ilgums: {{ item.activity.duration_min }} min ·
+            {% if item.activity.deadline %}Jānotiek līdz: {{ item.activity.deadline|date:"d.m.Y H:i" }} ·{% endif %}
       Interesē: {{ item.interested_count }} (vajag vismaz {{ item.activity.min_participants }})
     </p>
         {% if item.activity.status == "unschedulable" %}

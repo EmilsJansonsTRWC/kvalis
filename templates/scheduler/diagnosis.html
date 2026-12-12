@@ -9,6 +9,11 @@
   (trūkst {{ diagnosis.shortfall }}).
 </p>
 
+{% if diagnosis.deadline %}
+  <p>Aktivitātei noteikts termiņš: <strong>{{ diagnosis.deadline|date:"d.m.Y H:i" }}</strong>.
+  Laiks meklēts tikai līdz tam.</p>
+{% endif %}
+
 {% if diagnosis.best_start %}
   <h2>Vislabākais atrastais laiks</h2>
   <p>{{ diagnosis.best_start|date:"d.m.Y H:i" }} - {{ diagnosis.best_end|date:"H:i" }}</p>
