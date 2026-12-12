@@ -20,6 +20,7 @@ class Activity(models.Model):
     min_participants = models.PositiveSmallIntegerField(
         "minimālais dalībnieku skaits", default=2
     )
+    deadline = models.DateTimeField("jānotiek līdz", null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
