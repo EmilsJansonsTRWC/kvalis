@@ -311,3 +311,13 @@ def schedule_overview(group, user, now=None) -> list[dict]:
             }
         )
     return items
+
+
+def group_free_time(group, now=None) -> dict:
+    """Grupas dalībnieku brīvais laiks (pēc apstiprinātajām aktivitātēm) siltumkartei.
+
+    Atgriež: lietotāja id -> brīvo intervālu saraksts (arī tiem, kam brīva laika nav).
+    """
+    now = now or timezone.now()
+    _, _, availability = _build_availability(group, now)
+    return availability

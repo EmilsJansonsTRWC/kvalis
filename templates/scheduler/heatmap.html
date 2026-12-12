@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Grupas brīvais laiks{% endblock %}
+{% block content %}
+<h1>Grupas brīvais laiks: {{ group.name }}</h1>
+<p>
+  Skaitlis šūnā ir to dalībnieku skaits, kuri ir brīvi visu stundu (grupā kopā {{ members }}).
+  Šajā nedēļā vislielākais skaits vienlaikus: <strong>{{ best }}</strong>.
+</p>
+<p>
+  <a href="?week={{ prev_week }}">← Iepriekšējā</a> ·
+  <a href="?week={{ this_week }}">Šī nedēļa</a> ·
+  <a href="?week={{ next_week }}">Nākamā →</a>
+</p>
+<div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        {% for d in days %}<th>{{ d|date:"D d.m." }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          {% for cell in row.cells %}
+            <td style="text-align:center; background: color-mix(in srgb, #2ea043 {{ cell.percent }}%, transparent);">
+              {% if cell.value %}{{ cell.value }}{% endif %}
+            </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p><a href="{% url 'groups:detail' group.pk %}">← Atpakaļ uz grupu</a></p>
+{% endblock %}

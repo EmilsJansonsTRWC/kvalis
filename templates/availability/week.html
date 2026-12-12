@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Pieejamība nedēļas skatā{% endblock %}
+{% block content %}
+<h1>Mana pieejamība: nedēļas skats</h1>
+<p>Zaļa šūna nozīmē, ka esi brīvs visu stundu. Daļēji zaļa nozīmē, ka brīvs tikai daļu no stundas.</p>
+<p>
+  <a href="?week={{ prev_week }}">← Iepriekšējā</a> ·
+  <a href="?week={{ this_week }}">Šī nedēļa</a> ·
+  <a href="?week={{ next_week }}">Nākamā →</a>
+</p>
+<div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        {% for d in days %}<th>{{ d|date:"D d.m." }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          {% for cell in row.cells %}
+            <td style="background: color-mix(in srgb, #2ea043 {{ cell.percent }}%, transparent);"></td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p><a href="{% url 'availability:list' %}">← Atpakaļ uz laiku pievienošanu</a></p>
+{% endblock %}
