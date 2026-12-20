@@ -45,12 +45,12 @@ def fold_line(line: str, limit: int = 75) -> str:
     return "\r\n".join(parts)
 
 
-def build_calendar(events: list[CalendarEvent], now: datetime, name: str = "TimeSync") -> str:
+def build_calendar(events: list[CalendarEvent], now: datetime, name: str = "LaikON") -> str:
     """Izveido pilnu iCalendar (.ics) faila saturu."""
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//TimeSync//LV//",
+        "PRODID:-//LaikON//LV//",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         f"X-WR-CALNAME:{escape_text(name)}",

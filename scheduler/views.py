@@ -1,3 +1,5 @@
+"""Views for scheduled events, confirmations and diagnostics."""
+from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
@@ -10,6 +12,7 @@ from .models import ScheduledEvent
 from .services import (
     NotParticipant,
     NotPending,
+    OrganizerCannotDecline,
     confirm_event,
     decline_event,
     explain_activity,
@@ -19,7 +22,7 @@ from .services import (
 
 @login_required
 def group_schedule(request, group_pk):
-    """Grupas saplānoto laiku saraksts. Redzams tikai dalībniekiem."""
+    """List of the group's scheduled times; visible to members only."""
     group = get_object_or_404(request.user.member_groups, pk=group_pk)
     items = schedule_overview(group, request.user)
     return render(request, "scheduler/schedule.html", {"group": group, "items": items})
@@ -46,12 +49,14 @@ def event_decline(request, pk):
         decline_event(event, request.user)
     except (NotParticipant, NotPending):
         raise Http404
+    except OrganizerCannotDecline as error:
+        messages.error(request, str(error))
     return redirect("scheduler:schedule", group_pk=group_pk)
 
 
 @login_required
 def activity_diagnosis(request, pk):
-    """Parāda, kāpēc aktivitāti nevar saplānot. Redzams tikai grupas dalībniekiem."""
+    """Show why an activity cannot be scheduled; visible to group members only."""
     activity = get_object_or_404(
         Activity, pk=pk, group__in=request.user.member_groups.all()
     )

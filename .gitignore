@@ -4,3 +4,9 @@ db.sqlite3
 .env
 htmlcov/
 .coverage
+tests_list.txt
+git_log.txt
+commits.txt
+loc.txt
+htmlcov/
+.coverage

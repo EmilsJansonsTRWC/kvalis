@@ -29,10 +29,12 @@
         {% csrf_token %}
         <button type="submit">Apstiprināt</button>
       </form>
-      <form method="post" action="{% url 'scheduler:decline' item.event.pk %}">
-        {% csrf_token %}
-        <button type="submit" class="secondary outline">Nevaru piedalīties</button>
-      </form>
+      {% if not item.is_organizer %}
+        <form method="post" action="{% url 'scheduler:decline' item.event.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="secondary outline">Nevaru piedalīties</button>
+        </form>
+      {% endif %}
     {% endif %}
   </article>
 {% empty %}

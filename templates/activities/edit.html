@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Rediģēt aktivitāti{% endblock %}
+{% block content %}
+<h1>Rediģēt aktivitāti</h1>
+<p>Ja maini ilgumu, dalībnieku skaitu, termiņu vai dienas laiku, laiks tiks pārplānots.</p>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Saglabāt</button>
+</form>
+<p><a href="{% url 'groups:detail' activity.group_id %}">← Atpakaļ</a></p>
+{% endblock %}

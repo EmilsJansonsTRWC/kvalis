@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}TimeSync{% endblock %}</title>
+  <title>{% block title %}LaikON{% endblock %}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
 </head>
 <body>
 <header class="container">
   <nav>
-    <ul><li><strong><a href="{% url 'groups:list' %}">TimeSync</a></strong></li></ul>
+    <ul><li><strong><a href="{% url 'groups:list' %}">LaikON</a></strong></li></ul>
     <ul>
       {% if user.is_authenticated %}
         <li><a href="{% url 'profile' %}">{{ user.username }}</a></li>
@@ -31,6 +31,9 @@
   </nav>
 </header>
 <main class="container">
+  {% for message in messages %}
+    <article>{{ message }}</article>
+  {% endfor %}
   {% block content %}{% endblock %}
 </main>
 </body>

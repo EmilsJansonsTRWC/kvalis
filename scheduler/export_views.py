@@ -14,10 +14,10 @@ def calendar_export(request, group_pk=None):
     if group_pk is not None:
         group = get_object_or_404(request.user.member_groups, pk=group_pk)
     events = events_for_user(request.user, group)
-    name = f"TimeSync: {group.name}" if group else "TimeSync"
+    name = f"LaikON: {group.name}" if group else "LaikON"
     response = HttpResponse(
         build_calendar(events, timezone.now(), name),
         content_type="text/calendar; charset=utf-8",
     )
-    response["Content-Disposition"] = 'attachment; filename="timesync.ics"'
+    response["Content-Disposition"] = 'attachment; filename="laikon.ics"'
     return response

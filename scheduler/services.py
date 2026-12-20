@@ -1,17 +1,19 @@
+"""Scheduling services: recalculation, confirmation, diagnostics and overviews."""
 from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 
 from activities.models import Activity
-from activities.services import respond
+from activities.services import MIN_PARTICIPANTS, respond
 from availability.intervals import (
     intersect_intervals,
     merge_intervals,
     subtract_interval,
 )
 from availability.models import AvailabilitySlot, RecurringAvailability
-from availability.recurrence import expand_weekly
+from availability.recurrence import expand_daily, expand_weekly
+from availability.timegrid import ceil_to_slot
 from groups.models import Membership
 from notifications.services import describe_time, notify
 
@@ -19,25 +21,31 @@ from .core import ActivityRequest, schedule
 from .diagnostics import diagnose
 from .models import ScheduledEvent, ScheduledParticipant
 
-HORIZON_DAYS = 90  # plānošanas horizonts (2.2. sadaļa)
+HORIZON_DAYS = 90  # planning horizon (section 2.2.4)
 
 
 class NotParticipant(Exception):
-    """Lietotājs nav šīs aktivitātes dalībnieks."""
+    """The user does not take part in this activity."""
 
 
 class NotPending(Exception):
-    """Aktivitāte vairs nav apstiprināšanas stadijā."""
+    """The activity is no longer waiting for confirmations."""
+
+
+class OrganizerCannotDecline(Exception):
+    """The organizer cannot decline his own activity; he has to delete it."""
 
 
 def _build_availability(group, now):
-    """Sagatavo grupas dalībnieku brīvo laiku plānošanas horizontā.
+    """Prepare the free time of all group members inside the planning horizon.
 
-    Apvieno vienreizējos intervālus un atkārtotos nedēļas noteikumus, apgriež
-    līdz horizontam un noņem laiku, ko jau aizņem apstiprinātas aktivitātes
-    (jebkurā grupā, FR-23). Atgriež (horizonts, dalībnieku id, pieejamība).
+    Combines one-off intervals and weekly rules, clips them to the horizon and
+    removes time that is already taken by confirmed activities (in any group,
+    FR-23). The horizon starts at the next half-hour boundary.
+    Returns (horizon, member ids, availability).
     """
-    window = (now, now + timedelta(days=HORIZON_DAYS))
+    horizon_start = ceil_to_slot(now)
+    window = (horizon_start, horizon_start + timedelta(days=HORIZON_DAYS))
     member_ids = set(
         Membership.objects.filter(group=group).values_list("user_id", flat=True)
     )
@@ -46,7 +54,7 @@ def _build_availability(group, now):
     for slot in AvailabilitySlot.objects.filter(user_id__in=member_ids, end_at__gt=now):
         raw[slot.user_id].append((slot.start_at, slot.end_at))
 
-    # Atkārtotie noteikumi (piem., "katru otrdienu 18-22") pārvēršas intervālos
+    # Weekly rules (e.g. "every Tuesday 18-22") become concrete intervals.
     rules = {user_id: [] for user_id in member_ids}
     for rule in RecurringAvailability.objects.filter(user_id__in=member_ids):
         rules[rule.user_id].append((rule.weekday, rule.start_time, rule.end_time))
@@ -72,32 +80,50 @@ def _build_availability(group, now):
     return window, member_ids, availability
 
 
-def _request_for(activity, member_ids) -> ActivityRequest:
-    """Pārvērš aktivitāti plānotāja pieprasījumā (ieinteresētie, kas vēl ir grupā)."""
+def _request_for(activity, member_ids, window) -> ActivityRequest:
+    """Convert an activity into a scheduler request.
+
+    Participants are the interested users who are still in the group. The
+    organizer is always required. Without a minimum, everybody interested must
+    be able to attend (but at least two people are needed).
+    """
     participants = frozenset(
         r.user_id
         for r in activity.responses.all()
         if r.interested and r.user_id in member_ids
     )
+    allowed = None
+    if activity.window_start is not None and activity.window_end is not None:
+        allowed = tuple(
+            expand_daily(
+                activity.window_start,
+                activity.window_end,
+                window,
+                timezone.get_current_timezone(),
+            )
+        )
+    minimum = activity.min_participants or max(MIN_PARTICIPANTS, len(participants))
     return ActivityRequest(
         id=activity.pk,
         duration=timedelta(minutes=activity.duration_min),
         participants=participants,
-        min_participants=activity.min_participants,
+        min_participants=minimum,
         deadline=activity.deadline,
+        required=frozenset({activity.created_by_id}) & participants,
+        allowed=allowed,
     )
 
 
 def _store_assignment(activity, assignment):
-    """Saglabā piešķirto laiku; nemainīta laika gadījumā saglabā apstiprinājumus.
+    """Save the assigned time; keep confirmations if the time did not change.
 
-    Atgriež (izmaiņas veids, pievienotie dalībnieki, noņemtie dalībnieki).
-    Izmaiņas veids ir "created", "changed" vai "unchanged".
+    Returns (kind of change, added user ids, removed user ids), where the kind
+    is "created", "changed" or "unchanged".
     """
     event = ScheduledEvent.objects.filter(activity=activity).first()
     had_event = event is not None
     if event and (event.start_at, event.end_at) != (assignment.start, assignment.end):
-        event.delete()  # laiks mainījies: apstiprinājumi jāsāk no jauna
+        event.delete()  # the time changed: confirmations start from scratch
         event = None
 
     change = "unchanged"
@@ -120,11 +146,11 @@ def _store_assignment(activity, assignment):
 
 @transaction.atomic
 def recalculate_group(group, now=None):
-    """Pārrēķina grupas visu neapstiprināto aktivitāšu laikus (FR-27).
+    """Recalculate the times of all unconfirmed activities of a group (FR-27).
 
-    Apstiprinātās aktivitātes netiek mainītas, un to laiks tiek noņemts
-    dalībnieku brīvajam laikam visās viņu grupās (FR-23). Dalībniekiem tiek
-    sūtīti paziņojumi par jaunu, mainītu vai zudušu laiku (FR-29).
+    Confirmed activities are never moved and their time is removed from the
+    free time of their participants in all groups (FR-23). Participants get
+    notifications about new, changed or lost times (FR-29).
     """
     now = now or timezone.now()
     window, member_ids, availability = _build_availability(group, now)
@@ -134,11 +160,11 @@ def recalculate_group(group, now=None):
             "responses"
         )
     )
-    requests = {a.pk: _request_for(a, member_ids) for a in activities}
+    requests = {a.pk: _request_for(a, member_ids, window) for a in activities}
 
     result = schedule(list(requests.values()), availability, window)
 
-    # Saglabā rezultātu, atjauno statusus (FR-21) un sūta paziņojumus (FR-29)
+    # Store the result, refresh statuses (FR-21) and send notifications (FR-29)
     for activity in activities:
         assignment = result.get(activity.pk)
         if assignment:
@@ -165,7 +191,7 @@ def recalculate_group(group, now=None):
                     group,
                 )
 
-            # Ieinteresētie, kuriem šis laiks neder, par to tiek informēti
+            # Interested people for whom this time does not work are informed.
             missing = interested - assignment.participants
             if change != "unchanged" and missing:
                 notify(
@@ -192,7 +218,8 @@ def recalculate_group(group, now=None):
                 )
                 old_event.delete()
             enough_interest = (
-                len(requests[activity.pk].participants) >= activity.min_participants
+                len(requests[activity.pk].participants)
+                >= requests[activity.pk].min_participants
             )
             activity.status = (
                 Activity.Status.UNSCHEDULABLE
@@ -204,23 +231,23 @@ def recalculate_group(group, now=None):
 
 
 def recalculate_for_user(user, now=None) -> None:
-    """Pārrēķina visas lietotāja grupas (pieejamība attiecas uz visām grupām, FR-15)."""
+    """Recalculate every group of the user (availability is shared, FR-15)."""
     for group in user.member_groups.all():
         recalculate_group(group, now=now)
 
 
 def explain_activity(activity, now=None):
-    """Izskaidro, kāpēc aktivitāti nevar saplānot.
+    """Explain why an activity cannot be scheduled.
 
-    Atgriež Diagnosis vai None, ja aktivitātei nav statusa "nav iespējams saplānot".
-    Pieejamībai tiek noņemti arī grupā jau saplānotie laiki, lai skaidrojums
-    atbilstu tam, ko plānotājs redzēja.
+    Returns a Diagnosis, or None if the activity is not "unschedulable". Times
+    already planned in the group are removed so that the explanation matches
+    what the scheduler saw.
     """
     if activity.status != Activity.Status.UNSCHEDULABLE:
         return None
     now = now or timezone.now()
     group = activity.group
-    _, member_ids, availability = _build_availability(group, now)
+    window, member_ids, availability = _build_availability(group, now)
 
     planned = ScheduledParticipant.objects.filter(
         event__activity__group=group, event__end_at__gt=now
@@ -232,7 +259,7 @@ def explain_activity(activity, now=None):
                 (participant.event.start_at, participant.event.end_at),
             )
 
-    return diagnose(_request_for(activity, member_ids), availability)
+    return diagnose(_request_for(activity, member_ids, window), availability)
 
 
 def _participant(event, user) -> ScheduledParticipant:
@@ -246,7 +273,7 @@ def _participant(event, user) -> ScheduledParticipant:
 
 @transaction.atomic
 def confirm_event(event, user) -> ScheduledParticipant:
-    """Dalībnieks apstiprina laiku; kad apstiprina visi, aktivitāte ir apstiprināta (FR-31)."""
+    """A participant confirms the time; when all confirm, the activity is confirmed (FR-31)."""
     participant = _participant(event, user)
     participant.confirmed = True
     participant.save(update_fields=["confirmed"])
@@ -265,17 +292,22 @@ def confirm_event(event, user) -> ScheduledParticipant:
 
 @transaction.atomic
 def decline_event(event, user, now=None) -> None:
-    """Noraidījums = "neinteresē"; plānošana tiek pārrēķināta (FR-31)."""
+    """Declining counts as "not interested" and triggers a recalculation (FR-31).
+
+    The organizer cannot decline: the activity needs him, so he has to delete it.
+    """
     _participant(event, user)
     activity = event.activity
+    if user.pk == activity.created_by_id:
+        raise OrganizerCannotDecline("Organizētājs nevar atteikties no savas aktivitātes.")
     respond(activity, user, False)
     recalculate_group(activity.group, now=now)
 
 
 def schedule_overview(group, user, now=None) -> list[dict]:
-    """Grupas saplānotie laiki hronoloģiskā secībā (FR-28).
+    """The group's scheduled times in chronological order (FR-28).
 
-    Katram notikumam tiek norādīti arī ieinteresētie, kuri tajā nevar piedalīties.
+    For every event the interested people who cannot attend are listed too.
     """
     now = now or timezone.now()
     member_ids = set(
@@ -303,6 +335,7 @@ def schedule_overview(group, user, now=None) -> list[dict]:
                 "participants": participants,
                 "missing": missing,
                 "confirmed_count": sum(1 for p in participants if p.confirmed),
+                "is_organizer": event.activity.created_by_id == user.pk,
                 "can_answer": (
                     mine is not None
                     and mine.confirmed is None
@@ -314,9 +347,9 @@ def schedule_overview(group, user, now=None) -> list[dict]:
 
 
 def group_free_time(group, now=None) -> dict:
-    """Grupas dalībnieku brīvais laiks (pēc apstiprinātajām aktivitātēm) siltumkartei.
+    """Free time of all group members (after confirmed activities) for the heat map.
 
-    Atgriež: lietotāja id -> brīvo intervālu saraksts (arī tiem, kam brīva laika nav).
+    Returns user id -> list of free intervals (empty for users without free time).
     """
     now = now or timezone.now()
     _, _, availability = _build_availability(group, now)

@@ -1,6 +1,21 @@
+"""Forms for creating and editing activities."""
 from django import forms
 
-from .services import MAX_DURATION, MIN_DURATION, MIN_PARTICIPANTS
+from .services import DURATION_STEP, MAX_DURATION, MIN_DURATION, MIN_PARTICIPANTS
+
+
+def duration_label(minutes: int) -> str:
+    """Human readable duration, e.g. 90 -> '1 h 30 min'."""
+    hours, rest = divmod(minutes, 60)
+    if hours and rest:
+        return f"{hours} h {rest} min"
+    return f"{hours} h" if hours else f"{rest} min"
+
+
+DURATION_CHOICES = [
+    (minutes, duration_label(minutes))
+    for minutes in range(MIN_DURATION, MAX_DURATION + 1, DURATION_STEP)
+]
 
 
 class ActivityForm(forms.Form):
@@ -8,24 +23,49 @@ class ActivityForm(forms.Form):
     description = forms.CharField(
         label="Apraksts", required=False, widget=forms.Textarea(attrs={"rows": 3})
     )
-    duration_min = forms.IntegerField(
-        label="Ilgums (minūtēs)",
-        min_value=MIN_DURATION,
-        max_value=MAX_DURATION,
+    duration_min = forms.TypedChoiceField(
+        label="Ilgums",
+        choices=DURATION_CHOICES,
+        coerce=int,
         initial=120,
     )
     min_participants = forms.IntegerField(
-        label="Minimālais dalībnieku skaits",
+        label="Minimālais dalībnieku skaits (nav obligāts)",
+        required=False,
         min_value=MIN_PARTICIPANTS,
-        initial=2,
         help_text=(
-            "Cik dalībnieku pietiek, lai aktivitāti rīkotu. Plānotājs meklēs laiku, "
-            "kad var piedalīties pēc iespējas vairāk ieinteresēto."
+            "Ja atstāsi tukšu, plānotājs meklēs laiku, kad var piedalīties visi "
+            "ieinteresētie. Ja norādīsi skaitu, pietiks ar tik daudziem dalībniekiem."
         ),
     )
     deadline = forms.DateTimeField(
         label="Jānotiek līdz (nav obligāti)",
         required=False,
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        widget=forms.DateTimeInput(
+            format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "step": 1800}
+        ),
         help_text="Plānotājs meklēs laiku tikai līdz šim brīdim.",
     )
+    window_start = forms.TimeField(
+        label="Dienas laiks no (nav obligāti)",
+        required=False,
+        widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "step": 1800}),
+    )
+    window_end = forms.TimeField(
+        label="Dienas laiks līdz (nav obligāti)",
+        required=False,
+        widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "step": 1800}),
+        help_text=(
+            "Piemēram, 14:00 līdz 17:00: aktivitāte notiks tikai šajā dienas laikā. "
+            "Ja beigas ir agrāk par sākumu, laiks šķērso pusnakti (22:00 līdz 02:00)."
+        ),
+    )
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("window_start"), data.get("window_end")
+        if (start is None) != (end is None):
+            raise forms.ValidationError(
+                "Norādi gan dienas laika sākumu, gan beigas (vai atstāj abus tukšus)."
+            )
+        return data

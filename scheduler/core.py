@@ -1,3 +1,9 @@
+"""Pure scheduling algorithm (no Django, no database).
+
+The scheduler assigns every activity the time at which the largest number of
+interested people can attend, planning the most urgent activities first and
+never putting one person into two activities at the same time.
+"""
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -9,51 +15,67 @@ from availability.intervals import (
     subtract_interval,
 )
 
-# Aktivitātēm bez termiņa: lielākais iespējamais laiks, lai tās tiktu kārtotas pēdējās
+# Sort key for activities without a deadline: they are planned last.
 NO_DEADLINE = datetime.max.replace(tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
 class ActivityRequest:
-    """Aktivitāte, kuru jāsaplāno."""
+    """An activity that has to be scheduled."""
 
     id: int
     duration: timedelta
-    participants: frozenset  # ieinteresēto lietotāju id
-    min_participants: int  # cik dalībnieku pietiek, lai aktivitāti rīkotu
-    deadline: datetime | None = None  # vēlākais laiks, kad aktivitātei jābeidzas
+    participants: frozenset  # ids of interested users
+    min_participants: int  # how many attendees are enough to hold the activity
+    deadline: datetime | None = None  # the activity must end before this moment
+    required: frozenset = frozenset()  # users who must attend (the organizer)
+    allowed: tuple | None = None  # allowed daily windows as intervals, None = any time
 
 
 @dataclass(frozen=True)
 class Assignment:
-    """Plānotāja piešķirtais laiks aktivitātei."""
+    """The time the scheduler assigned to an activity."""
 
     activity_id: int
     start: datetime
     end: datetime
-    participants: frozenset  # dalībnieki, kas šajā laikā var piedalīties
+    participants: frozenset  # users who can attend at this time
 
 
-def find_best_slot(participants, duration: timedelta, availability: dict, until=None):
-    """Atrod laiku, kad vienlaikus var piedalīties vislielākais skaits dalībnieku.
+def find_best_slot(
+    participants,
+    duration: timedelta,
+    availability: dict,
+    until=None,
+    allowed=None,
+    required=frozenset(),
+):
+    """Find the start time at which the most participants can attend.
 
-    Dalībnieks var piedalīties, ja kāds viņa brīvais intervāls [a, b) satur visu
-    aktivitāti, tas ir, ja aktivitātes sākums s atrodas intervālā [a, b - ilgums].
-    Uzdevums ir atrast punktu s, kurā pārklājas visvairāk šādu intervālu; ja tādu
-    punktu ir vairāki, tiek ņemts agrākais (FR-22, FR-25).
+    A participant can attend if one of his free intervals [a, b) contains the
+    whole activity, i.e. the start s lies in [a, b - duration]. The function
+    sweeps over these start ranges and finds the point covered by most users.
 
-    until: ja norādīts, aktivitātei jābeidzas ne vēlāk par šo laiku (termiņš).
-    Atgriež (sākums, dalībnieku kopa) vai None, ja neviens nevar piedalīties.
+    until: the activity must end before this moment (deadline).
+    allowed: optional list of intervals (daily windows) the activity must fit in.
+    required: users who must attend; points where one of them is missing are
+        ignored. Among equally good points the earliest one wins.
+
+    Returns (start, frozenset of attendees) or None.
     """
+    required = frozenset(required) & frozenset(participants)
     events = []
     for user in participants:
-        for start, end in availability.get(user, []):
+        slots = availability.get(user, [])
+        if allowed is not None:
+            slots = intersect_intervals(slots, list(allowed))
+        for start, end in slots:
             if until is not None:
                 end = min(end, until)
             if end - start >= duration:
-                events.append((start, 0, user))  # sākuma pozīciju diapazons atveras
-                events.append((end - duration, 1, user))  # un aizveras
-    # Vienā laikā sākumi tiek apstrādāti pirms beigām, jo diapazoni ir slēgti
+                events.append((start, 0, user))  # range of valid starts opens
+                events.append((end - duration, 1, user))  # and closes
+    # At the same moment openings are handled before closings (closed ranges).
     events.sort(key=lambda event: (event[0], event[1]))
 
     active: Counter = Counter()
@@ -62,7 +84,8 @@ def find_best_slot(participants, duration: timedelta, availability: dict, until=
     for moment, kind, user in events:
         if kind == 0:
             active[user] += 1
-            if len(active) > best_count:  # stingri lielāks, tātad agrākais laiks uzvar
+            # Strictly greater keeps the earliest of equally good moments.
+            if len(active) > best_count and required.issubset(active):
                 best_count = len(active)
                 best = (moment, frozenset(active))
         else:
@@ -73,12 +96,17 @@ def find_best_slot(participants, duration: timedelta, availability: dict, until=
 
 
 def best_slot(request: ActivityRequest, availability: dict):
-    """Labākais laiks aktivitātei vai None, ja netiek sasniegts minimālais skaits.
+    """Best slot for a request or None if the minimum attendance is not reached.
 
-    Atgriež (sākums, beigas, dalībnieku kopa).
+    Returns (start, end, attendees).
     """
     found = find_best_slot(
-        request.participants, request.duration, availability, until=request.deadline
+        request.participants,
+        request.duration,
+        availability,
+        until=request.deadline,
+        allowed=request.allowed,
+        required=request.required,
     )
     if found is None or len(found[1]) < request.min_participants:
         return None
@@ -91,17 +119,16 @@ def schedule(
     availability: dict,
     window: Interval,
 ) -> dict[int, Assignment]:
-    """Sadala aktivitātes laikā tā, lai tās notiktu pēc iespējas agrāk (FR-22 līdz FR-26).
+    """Distribute activities over time (greedy, urgent activities first).
 
-    availability: lietotāja id -> brīvo intervālu saraksts.
-    window: plānošanas horizonts (sākums, beigas).
-    Atgriež: aktivitātes id -> piešķīrums. Ja aktivitātes id nav rezultātā,
-    to nevar saplānot.
+    availability: user id -> list of free intervals.
+    window: planning horizon (start, end).
+    Returns activity id -> Assignment; activities missing from the result
+    could not be scheduled.
 
-    Kārtība: vispirms aktivitātes ar tuvāko termiņu, tad tās, kas beidzas agrāk,
-    tad ar vairāk dalībniekiem, tad pēc id.
+    Order of selection: nearest deadline, earliest end, most attendees, id.
     """
-    # Katram lietotājam: saplūdināts brīvais laiks, apgriezts līdz horizontam
+    # Every user: merged free time clipped to the planning horizon.
     remaining = {
         user: intersect_intervals(merge_intervals(slots), [window])
         for user, slots in availability.items()
@@ -131,8 +158,8 @@ def schedule(
             activity_id=request.id, start=start, end=end, participants=attendees
         )
         pending.remove(request)
-        # Piešķirtais laiks vairs nav pieejams tiem, kas piedalīsies (FR-23);
-        # tie, kas nepiedalās, paliek brīvi citām aktivitātēm
+        # The assigned time is no longer free for the attendees; people who do
+        # not attend stay free for other activities.
         for user in attendees:
             remaining[user] = subtract_interval(remaining[user], (start, end))
 

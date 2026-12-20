@@ -1,18 +1,19 @@
+"""Expansion of recurring rules (weekly rules and daily windows) into intervals."""
 from datetime import datetime, time, timedelta, tzinfo
 
 from .intervals import Interval, merge_intervals
 
-# Noteikums: (nedēļas diena 0=pirmdiena..6=svētdiena, sākuma laiks, beigu laiks)
+# Rule: (weekday 0=Monday..6=Sunday, start time, end time)
 Rule = tuple[int, time, time]
 
 
 def expand_weekly(
     rules: list[Rule], window: Interval, tz: tzinfo
 ) -> list[Interval]:
-    """Pārvērš nedēļas noteikumus konkrētos intervālos plānošanas horizontā.
+    """Expand weekly rules into concrete intervals inside `window`.
 
-    Laiki tiek interpretēti norādītajā laika joslā (tā tiek ņemts vērā vasaras
-    un ziemas laiks). Rezultāts tiek apgriezts līdz horizontam un sakārtots.
+    Times are interpreted in the given time zone, so daylight saving time is
+    respected. The result is clipped to the window and merged.
     """
     window_start, window_end = window
     result: list[Interval] = []
@@ -29,4 +30,32 @@ def expand_weekly(
                 result.append((slot_start, slot_end))
         day += timedelta(days=1)
 
+    return merge_intervals(result)
+
+
+def expand_daily(
+    start_time: time, end_time: time, window: Interval, tz: tzinfo
+) -> list[Interval]:
+    """Expand a daily time window (e.g. 14:00-17:00) into concrete intervals.
+
+    If `end_time` is not after `start_time` the window crosses midnight
+    (e.g. 22:00-02:00), so each interval ends on the following day.
+    The previous day is included so that a window that started yesterday and
+    runs past midnight is not lost at the beginning of `window`.
+    """
+    if start_time == end_time:
+        raise ValueError("a daily window must have a non-zero length")
+    window_start, window_end = window
+    day = window_start.astimezone(tz).date() - timedelta(days=1)
+    last_day = window_end.astimezone(tz).date()
+    crosses_midnight = end_time <= start_time
+    result: list[Interval] = []
+    while day <= last_day:
+        start = datetime.combine(day, start_time, tzinfo=tz)
+        end_day = day + timedelta(days=1) if crosses_midnight else day
+        end = datetime.combine(end_day, end_time, tzinfo=tz)
+        low, high = max(start, window_start), min(end, window_end)
+        if low < high:
+            result.append((low, high))
+        day += timedelta(days=1)
     return merge_intervals(result)

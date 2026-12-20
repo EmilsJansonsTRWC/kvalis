@@ -26,7 +26,7 @@ def events_for_user(user, group=None, now=None) -> list[CalendarEvent]:
             description.append(activity.description)
         events.append(
             CalendarEvent(
-                uid=f"event-{event.pk}@timesync",
+                uid=f"event-{event.pk}@laikon",
                 summary=activity.title,
                 start=event.start_at,
                 end=event.end_at,

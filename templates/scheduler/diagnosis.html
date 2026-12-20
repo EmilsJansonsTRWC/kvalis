@@ -14,6 +14,11 @@
   Laiks meklēts tikai līdz tam.</p>
 {% endif %}
 
+{% if diagnosis.organizer_blocks %}
+  <p><strong>Organizators nav brīvs laikā, kad pārējie var piedalīties.</strong>
+  Organizatoram jāpiedalās vienmēr, tāpēc viņam jāpievieno vairāk brīvā laika.</p>
+{% endif %}
+
 {% if diagnosis.best_start %}
   <h2>Vislabākais atrastais laiks</h2>
   <p>{{ diagnosis.best_start|date:"d.m.Y H:i" }} - {{ diagnosis.best_end|date:"H:i" }}</p>

@@ -1,38 +1,51 @@
+"""Business logic for groups: creation, joining, leaving and removing members."""
 from django.db import transaction
+
+from activities.models import Activity, ActivityResponse
 
 from .models import Group, Membership
 
 
 class InvalidInviteCode(Exception):
-    """Norādītais uzaicinājuma kods neeksistē."""
+    """The invite code does not exist."""
 
 
 class AlreadyMember(Exception):
-    """Lietotājs jau ir šīs grupas dalībnieks."""
+    """The user is already a member of the group."""
 
 
 class NotInGroup(Exception):
-    """Lietotājs nav šīs grupas dalībnieks."""
+    """The user is not a member of the group."""
 
 
 class NotAdmin(Exception):
-    """Darbību drīkst veikt tikai grupas administrators."""
+    """Only a group administrator may perform this action."""
 
 
 class CannotRemoveSelf(Exception):
-    """Administrators sevi nevar noņemt; jāizmanto iziešana no grupas."""
+    """An administrator cannot remove himself; he has to leave the group."""
+
+
+def _drop_user_content(group, user) -> None:
+    """Remove a departing user's activities and answers in the group.
+
+    An activity cannot exist without its organizer, so the activities he
+    proposed are deleted; his answers to other activities are removed too.
+    """
+    Activity.objects.filter(group=group, created_by=user).delete()
+    ActivityResponse.objects.filter(activity__group=group, user=user).delete()
 
 
 @transaction.atomic
 def create_group(name: str, user) -> Group:
-    """Izveido grupu un padara izveidotāju par tās administratoru (FR-04, FR-05)."""
+    """Create a group and make its creator the administrator (FR-04, FR-05)."""
     group = Group.objects.create(name=name.strip(), created_by=user)
     Membership.objects.create(group=group, user=user, role=Membership.Role.ADMIN)
     return group
 
 
 def join_group(user, invite_code: str) -> Membership:
-    """Pievieno lietotāju grupai pēc uzaicinājuma koda (FR-06)."""
+    """Add the user to a group by invite code (FR-06)."""
     try:
         group = Group.objects.get(invite_code=invite_code.strip().upper())
     except Group.DoesNotExist:
@@ -46,11 +59,11 @@ def join_group(user, invite_code: str) -> Membership:
 
 @transaction.atomic
 def leave_group(user, group) -> bool:
-    """Lietotājs atstāj grupu (FR-07).
+    """A user leaves a group (FR-07).
 
-    Ja aizejošais ir vienīgais administrators, par administratoru kļūst
-    visilgāk grupā esošais dalībnieks. Ja aiziet pēdējais dalībnieks,
-    grupa tiek dzēsta. Atgriež True, ja grupa tika dzēsta.
+    If the leaving user is the only administrator, the longest-standing member
+    becomes administrator. If the last member leaves, the group is deleted.
+    Returns True if the group was deleted.
     """
     membership = Membership.objects.filter(group=group, user=user).first()
     if membership is None:
@@ -68,18 +81,21 @@ def leave_group(user, group) -> bool:
         successor.role = Membership.Role.ADMIN
         successor.save(update_fields=["role"])
 
+    _drop_user_content(group, user)
     membership.delete()
     return False
 
 
+@transaction.atomic
 def remove_member(group, admin, target) -> None:
-    """Administrators noņem dalībnieku no grupas (FR-08)."""
+    """An administrator removes a member from the group (FR-08)."""
     if not Membership.objects.filter(
         group=group, user=admin, role=Membership.Role.ADMIN
     ).exists():
         raise NotAdmin("Dalībniekus drīkst noņemt tikai administrators.")
     if admin.pk == target.pk:
         raise CannotRemoveSelf("Sevi nevar noņemt; izmanto iziešanu no grupas.")
-    deleted, _ = Membership.objects.filter(group=group, user=target).delete()
-    if not deleted:
+    if not Membership.objects.filter(group=group, user=target).exists():
         raise NotInGroup(f"{target} nav grupā {group}")
+    _drop_user_content(group, target)
+    Membership.objects.filter(group=group, user=target).delete()
