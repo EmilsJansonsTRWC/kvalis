@@ -3,7 +3,8 @@ from datetime import datetime, time, timedelta, tzinfo
 
 from .intervals import Interval, merge_intervals
 
-# Rule: (weekday 0=Monday..6=Sunday, start time, end time)
+# Rule: (weekday 0=Monday..6=Sunday, start time, end time).
+# An end time of 00:00 means "until midnight at the end of the day".
 Rule = tuple[int, time, time]
 
 
@@ -13,7 +14,9 @@ def expand_weekly(
     """Expand weekly rules into concrete intervals inside `window`.
 
     Times are interpreted in the given time zone, so daylight saving time is
-    respected. The result is clipped to the window and merged.
+    respected. A rule whose end is not after its start ends at the midnight
+    that closes the day (an end time of 00:00). The result is clipped to the
+    window and merged.
     """
     window_start, window_end = window
     result: list[Interval] = []
@@ -24,8 +27,9 @@ def expand_weekly(
         for weekday, start, end in rules:
             if day.weekday() != weekday:
                 continue
+            end_day = day + timedelta(days=1) if end <= start else day
             slot_start = max(datetime.combine(day, start, tzinfo=tz), window_start)
-            slot_end = min(datetime.combine(day, end, tzinfo=tz), window_end)
+            slot_end = min(datetime.combine(end_day, end, tzinfo=tz), window_end)
             if slot_start < slot_end:
                 result.append((slot_start, slot_end))
         day += timedelta(days=1)

@@ -1,10 +1,13 @@
+"""Models for free time: one-off slots and weekly rules."""
+from datetime import time
+
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
 
 class AvailabilitySlot(models.Model):
-    """Laika intervāls, kad lietotājs ir brīvs. Der visās viņa grupās (FR-15)."""
+    """A time interval when the user is free; valid in all his groups (FR-15)."""
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -28,7 +31,10 @@ class AvailabilitySlot(models.Model):
 
 
 class RecurringAvailability(models.Model):
-    """Katru nedēļu atkārtots brīvais laiks, piemēram, "katru otrdienu 18:00-22:00"."""
+    """Free time that repeats every week, e.g. "every Tuesday 18:00-22:00".
+
+    An end time of 00:00 means that the rule lasts until the end of the day.
+    """
 
     class Weekday(models.IntegerChoices):
         MONDAY = 0, "Pirmdiena"
@@ -52,7 +58,7 @@ class RecurringAvailability(models.Model):
         ordering = ["weekday", "start_time"]
         constraints = [
             models.CheckConstraint(
-                condition=Q(end_time__gt=F("start_time")),
+                condition=Q(end_time__gt=F("start_time")) | Q(end_time=time(0, 0)),
                 name="rule_end_after_start",
             )
         ]

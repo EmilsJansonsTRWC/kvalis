@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if mode == "week" %}Pieejamība{% else %}Tipiskā nedēļa{% endif %}{% endblock %}
+{% block content %}
+{% if mode == "week" %}
+  <h1>Mana pieejamība</h1>
+  <p>Klikšķini vai velc ar peli pa šūnām, lai atzīmētu brīvo laiku (katra šūna ir 30 minūtes).
+  Klikšķis uz dienas virsraksta atzīmē visu dienu, klikšķis uz laika atzīmē šo laiku visās dienās.
+  Svītrotās šūnas nāk no <a href="{% url 'availability:weekly' %}">tipiskās nedēļas</a>.</p>
+  <p>
+    <a href="?week={{ prev_week }}">← Iepriekšējā</a> ·
+    <a href="?week={{ this_week }}">Šī nedēļa</a> ·
+    <a href="?week={{ next_week }}">Nākamā →</a>
+  </p>
+{% else %}
+  <h1>Tipiskā nedēļa</h1>
+  <p>Atzīmē laikus, kad parasti esi brīvs katru nedēļu. Tie attiecas uz nākamajām 90 dienām un
+  darbojas kopā ar konkrētu nedēļu atzīmēm.</p>
+{% endif %}
+
+<form method="post" id="paint-form">
+  {% csrf_token %}
+  {% if mode == "week" %}<input type="hidden" name="week" value="{{ monday }}">{% endif %}
+  <input type="hidden" name="cells" id="cells-input">
+  <div class="grid-wrap">
+    <table class="grid paint" id="paint-grid">
+      <thead>
+        <tr>
+          <th></th>
+          {% for header in headers %}<th class="day-head" data-day="{{ forloop.counter0 }}">{{ header }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <th class="time-label" data-row="{{ row.row }}">{% if row.show_label %}{{ row.label }}{% endif %}</th>
+            {% for cell in row.cells %}
+              <td class="cell {{ cell.state }}" data-day="{{ cell.day }}" data-row="{{ cell.row }}"></td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="toolbar">
+    <button type="submit">Saglabāt</button>
+    <button type="button" class="secondary outline" id="clear-button">Notīrīt visu</button>
+    {% if mode == "week" %}
+      <span>
+        <label for="repeat">Kopēt arī uz nākamajām</label>
+        <select name="repeat" id="repeat">
+          {% for n in repeat_choices %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+        </select>
+        nedēļām
+      </span>
+    {% endif %}
+  </div>
+  <p class="legend">
+    <span><span class="swatch free"></span> brīvs</span>
+    {% if mode == "week" %}
+      <span><span class="swatch locked"></span> no tipiskās nedēļas</span>
+      <span>Pagājušais laiks nav maināms.</span>
+    {% endif %}
+  </p>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/paint.js' %}"></script>{% endblock %}

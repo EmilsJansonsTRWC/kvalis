@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Mans kalendārs{% endblock %}
+{% block content %}
+<h1>Mans kalendārs</h1>
+<p class="legend">
+  <span><span class="swatch free"></span> brīvs</span>
+  <span><span class="swatch busy"></span> nav atzīmēts</span>
+  <span><span class="swatch scheduled"></span> saplānots, gaida apstiprinājumu</span>
+  <span><span class="swatch confirmed"></span> apstiprināts</span>
+</p>
+<p>
+  <a href="?week={{ prev_week }}">← Iepriekšējā</a> ·
+  <a href="?week={{ this_week }}">Šī nedēļa</a> ·
+  <a href="?week={{ next_week }}">Nākamā →</a> ·
+  <a href="{% url 'availability:week' %}">Mainīt pieejamību</a>
+</p>
+<div class="grid-wrap">
+  <table class="grid calendar">
+    <thead>
+      <tr><th></th>{% for day in days %}<th>{{ day|date:"D d.m." }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <th class="time-label">{% if row.show_label %}{{ row.label }}{% endif %}</th>
+          {% for cell in row.cells %}
+            <td class="cell {{ cell.state }}{% if cell.event %} {{ cell.event.status }}{% endif %}"
+                {% if cell.event %}title="{{ cell.event.title }} · {{ cell.event.group }}"{% endif %}>{% if cell.first %}{{ cell.event.title }}{% endif %}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2>Šīs nedēļas aktivitātes</h2>
+{% for event in events %}
+  <article>
+    <strong>{{ event.title }}</strong> ({{ event.group }})<br>
+    {{ event.start|date:"d.m.Y H:i" }} - {{ event.end|date:"H:i" }}
+  </article>
+{% empty %}
+  <p>Šonedēļ nav saplānotu aktivitāšu.</p>
+{% endfor %}
+{% endblock %}

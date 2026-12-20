@@ -1,10 +1,10 @@
-<!doctype html>
+{% load static %}<!doctype html>
 <html lang="lv">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}LaikON{% endblock %}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <link rel="stylesheet" href="{% static 'css/laikon.css' %}">
 </head>
 <body>
 <header class="container">
@@ -12,11 +12,13 @@
     <ul><li><strong><a href="{% url 'groups:list' %}">LaikON</a></strong></li></ul>
     <ul>
       {% if user.is_authenticated %}
-        <li><a href="{% url 'profile' %}">{{ user.username }}</a></li>
-        <li><a href="{% url 'availability:list' %}">Pieejamība</a></li>
+        <li><a href="{% url 'scheduler:calendar' %}">Mans kalendārs</a></li>
+        <li><a href="{% url 'availability:week' %}">Pieejamība</a></li>
+        <li><a href="{% url 'availability:weekly' %}">Tipiskā nedēļa</a></li>
         <li>
           <a href="{% url 'notifications:list' %}">Paziņojumi{% if unread_count %} ({{ unread_count }}){% endif %}</a>
         </li>
+        <li><a href="{% url 'profile' %}">{{ user.username }}</a></li>
         <li>
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
@@ -32,9 +34,10 @@
 </header>
 <main class="container">
   {% for message in messages %}
-    <article>{{ message }}</article>
+    <article class="message">{{ message }}</article>
   {% endfor %}
   {% block content %}{% endblock %}
 </main>
+{% block scripts %}{% endblock %}
 </body>
 </html>

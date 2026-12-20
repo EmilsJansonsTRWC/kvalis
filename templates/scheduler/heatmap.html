@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Grupas brīvais laiks: {{ group.name }}</h1>
 <p>
-  Skaitlis šūnā ir to dalībnieku skaits, kuri ir brīvi visu stundu (grupā kopā {{ members }}).
+  Skaitlis šūnā ir to dalībnieku skaits, kuri ir brīvi visu 30 minūšu (grupā kopā {{ members }}).
   Šajā nedēļā vislielākais skaits vienlaikus: <strong>{{ best }}</strong>.
 </p>
 <p>
@@ -11,22 +11,17 @@
   <a href="?week={{ this_week }}">Šī nedēļa</a> ·
   <a href="?week={{ next_week }}">Nākamā →</a>
 </p>
-<div style="overflow-x:auto">
-  <table>
+<div class="grid-wrap">
+  <table class="grid">
     <thead>
-      <tr>
-        <th></th>
-        {% for d in days %}<th>{{ d|date:"D d.m." }}</th>{% endfor %}
-      </tr>
+      <tr><th></th>{% for d in days %}<th>{{ d|date:"D d.m." }}</th>{% endfor %}</tr>
     </thead>
     <tbody>
       {% for row in rows %}
         <tr>
-          <th scope="row">{{ row.label }}</th>
+          <th class="time-label">{% if row.show_label %}{{ row.label }}{% endif %}</th>
           {% for cell in row.cells %}
-            <td style="text-align:center; background: color-mix(in srgb, #2ea043 {{ cell.percent }}%, transparent);">
-              {% if cell.value %}{{ cell.value }}{% endif %}
-            </td>
+            <td class="cell" style="text-align:center; background: color-mix(in srgb, var(--accent) {{ cell.percent }}%, var(--cell-off));">{% if cell.value %}{{ cell.value }}{% endif %}</td>
           {% endfor %}
         </tr>
       {% endfor %}

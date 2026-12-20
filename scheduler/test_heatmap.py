@@ -68,4 +68,4 @@ def test_heatmap_counts_members_free_at_the_same_time(client, group, alice, bob)
     assert response.status_code == 200
     assert response.context["members"] == 3
     assert response.context["best"] == 2
-    assert response.context["rows"][12]["cells"][0]["value"] == 2  # 18:00 pirmdienā
+    assert response.context["rows"][36]["cells"][0]["value"] == 2  # 18:00 pirmdienā

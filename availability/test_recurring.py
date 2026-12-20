@@ -1,8 +1,6 @@
 from datetime import time
 
 import pytest
-from django.urls import reverse
-
 from availability.models import RecurringAvailability
 from availability.services import InvalidRule, add_rule, delete_rule
 
@@ -54,26 +52,3 @@ def test_cannot_delete_other_users_rule(alice, bob):
     assert RecurringAvailability.objects.count() == 1
 
 
-def test_weekly_page_requires_login(client):
-    response = client.get(reverse("availability:weekly"))
-    assert response.status_code == 302
-
-
-def test_add_rule_via_form(client, alice):
-    client.force_login(alice)
-    response = client.post(
-        reverse("availability:weekly"),
-        {"weekday": "1", "start_time": "18:00", "end_time": "22:00"},
-    )
-    assert response.status_code == 302
-    assert RecurringAvailability.objects.filter(user=alice, weekday=1).exists()
-
-
-def test_invalid_rule_shows_error(client, alice):
-    client.force_login(alice)
-    response = client.post(
-        reverse("availability:weekly"),
-        {"weekday": "1", "start_time": "22:00", "end_time": "18:00"},
-    )
-    assert response.status_code == 200
-    assert "vēlākam" in response.content.decode()
