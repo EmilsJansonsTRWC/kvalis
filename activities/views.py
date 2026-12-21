@@ -52,6 +52,7 @@ def activity_edit(request, pk):
         "deadline": timezone.localtime(activity.deadline) if activity.deadline else None,
         "window_start": activity.window_start,
         "window_end": activity.window_end,
+        "max_wait_days": activity.max_wait_days,
     }
     form = ActivityForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():

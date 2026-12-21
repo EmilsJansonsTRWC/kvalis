@@ -31,7 +31,8 @@ def build_calendar_week(
 
     Every cell has a state: "event" (an activity takes place), "free" (the user
     marked the time as free) or "busy" (not marked). `first` is True for the
-    first cell of an event in a column, where the title is printed.
+    first cell of an event in a column, where the title is printed. `conflict`
+    is True if more than one event takes place in the cell.
     """
     free_cells = intervals_to_cells(free, monday, tz)
     previous_event = [None] * DAYS
@@ -40,7 +41,8 @@ def build_calendar_week(
         cells = []
         for day in range(DAYS):
             start, end = cell_bounds(monday + timedelta(days=day), row, tz)
-            event = next((e for e in events if e.start < end and e.end > start), None)
+            overlapping = [e for e in events if e.start < end and e.end > start]
+            event = overlapping[0] if overlapping else None
             event_id = event.event_id if event else None
             if event is not None:
                 state = "event"
@@ -53,6 +55,7 @@ def build_calendar_week(
                     "state": state,
                     "event": event,
                     "first": event is not None and previous_event[day] != event_id,
+                    "conflict": len(overlapping) > 1,
                 }
             )
             previous_event[day] = event_id

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Citi iespējamie laiki{% endblock %}
+{% block content %}
+<h1>Citi iespējamie laiki: “{{ activity.title }}”</h1>
+<p>Šie ir citi laiki, kad var piedalīties pietiekami daudz dalībnieku, ņemot vērā grupas pārējās
+aktivitātes. Ja vēlies citu laiku, pielāgo savu pieejamību vai aktivitātes parametrus.</p>
+{% for option in options %}
+  <article>
+    <strong>{{ option.start|date:"d.m.Y H:i" }} - {{ option.end|date:"H:i" }}</strong>
+    <p>Var piedalīties ({{ option.attendees|length }}):
+      {% for u in option.attendees %}{{ u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+    </p>
+    {% if option.missing %}
+      <p><small>Nevar piedalīties:
+        {% for u in option.missing %}{{ u.username }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      </small></p>
+    {% endif %}
+  </article>
+{% empty %}
+  <p>Citu piemērotu laiku nav.</p>
+{% endfor %}
+<p><a href="{% url 'groups:detail' activity.group_id %}">← Atpakaļ uz grupu</a></p>
+{% endblock %}

@@ -23,6 +23,11 @@ class Activity(models.Model):
         "minimālais dalībnieku skaits", null=True, blank=True
     )
     deadline = models.DateTimeField("jānotiek līdz", null=True, blank=True)
+    # Optional: plan as soon as enough people can attend, but wait for more
+    # attendees at most this many days (None = look at the whole horizon).
+    max_wait_days = models.PositiveSmallIntegerField(
+        "gaidīt papildu dalībniekus (dienas)", null=True, blank=True
+    )
     # Optional daily time window in which the activity may take place.
     # If window_end <= window_start the window crosses midnight (e.g. 22:00-02:00).
     window_start = models.TimeField("dienas laika sākums", null=True, blank=True)

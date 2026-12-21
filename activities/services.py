@@ -1,5 +1,5 @@
 """Business logic for activities: creation, editing, responses and deletion."""
-from datetime import datetime, time
+from datetime import time
 
 from django.db import transaction
 from django.utils import timezone
@@ -14,6 +14,7 @@ MIN_DURATION = 30  # minutes
 MAX_DURATION = 24 * 60  # minutes
 DURATION_STEP = 30  # durations are chosen in half-hour steps
 MIN_PARTICIPANTS = 2
+MAX_WAIT_DAYS = 60  # longest allowed waiting time for more attendees
 
 
 class NotAMember(Exception):
@@ -53,7 +54,9 @@ def _window_minutes(window_start: time, window_end: time) -> int:
     return (end - start) % (24 * 60)
 
 
-def _validate(title, duration_min, min_participants, window_start, window_end) -> str:
+def _validate(
+    title, duration_min, min_participants, window_start, window_end, max_wait_days=None
+) -> str:
     """Validate activity fields and return the cleaned title."""
     title = title.strip()
     if not title:
@@ -64,6 +67,8 @@ def _validate(title, duration_min, min_participants, window_start, window_end) -
         )
     if min_participants is not None and min_participants < MIN_PARTICIPANTS:
         raise InvalidActivity("Minimālajam dalībnieku skaitam jābūt vismaz 2.")
+    if max_wait_days is not None and not 0 <= max_wait_days <= MAX_WAIT_DAYS:
+        raise InvalidActivity(f"Gaidīšanas laikam jābūt no 0 līdz {MAX_WAIT_DAYS} dienām.")
     if (window_start is None) != (window_end is None):
         raise InvalidActivity("Norādi gan dienas laika sākumu, gan beigas.")
     if window_start is not None:
@@ -97,6 +102,7 @@ def create_activity(
     deadline=None,
     window_start=None,
     window_end=None,
+    max_wait_days=None,
     now=None,
 ):
     """Create an activity; the organizer is automatically interested (FR-16, FR-18).
@@ -104,9 +110,12 @@ def create_activity(
     min_participants: None means that every interested person must attend.
     deadline: optional latest moment by which the activity must end.
     window_start / window_end: optional daily time window (e.g. 14:00-17:00).
+    max_wait_days: optional limit for waiting for more attendees.
     """
     _require_member(group, user)
-    title = _validate(title, duration_min, min_participants, window_start, window_end)
+    title = _validate(
+        title, duration_min, min_participants, window_start, window_end, max_wait_days
+    )
     deadline = _clean_deadline(deadline, now)
 
     activity = Activity.objects.create(
@@ -118,6 +127,7 @@ def create_activity(
         deadline=deadline,
         window_start=window_start,
         window_end=window_end,
+        max_wait_days=max_wait_days,
         created_by=user,
     )
     ActivityResponse.objects.create(activity=activity, user=user, interested=True)
@@ -135,6 +145,7 @@ def update_activity(
     deadline=None,
     window_start=None,
     window_end=None,
+    max_wait_days=None,
     now=None,
 ):
     """Edit an activity (organizer or group administrator only).
@@ -145,7 +156,9 @@ def update_activity(
     """
     if not _can_manage(activity, user):
         raise NotAllowed("Aktivitāti drīkst rediģēt tikai ierosinātājs vai administrators.")
-    title = _validate(title, duration_min, min_participants, window_start, window_end)
+    title = _validate(
+        title, duration_min, min_participants, window_start, window_end, max_wait_days
+    )
     deadline = _clean_deadline(deadline, now)
 
     scheduling_changed = (
@@ -154,6 +167,7 @@ def update_activity(
         or activity.deadline != deadline
         or activity.window_start != window_start
         or activity.window_end != window_end
+        or activity.max_wait_days != max_wait_days
     )
     activity.title = title
     activity.description = description.strip()
@@ -162,6 +176,7 @@ def update_activity(
     activity.deadline = deadline
     activity.window_start = window_start
     activity.window_end = window_end
+    activity.max_wait_days = max_wait_days
 
     if scheduling_changed:
         # Imported here to avoid a circular import at module load time.

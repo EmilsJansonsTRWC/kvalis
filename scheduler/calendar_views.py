@@ -9,12 +9,13 @@ from availability.grid import DAYS, parse_week, week_window
 from availability.week import free_intervals
 
 from .calendar_grid import PlannedEvent, build_calendar_week
+from .conflicts import find_conflicts
 from .models import ScheduledParticipant
 
 
 @login_required
 def my_calendar(request):
-    """Show one week with the user's free time and planned activities."""
+    """Show one week with the user's free time, planned activities and conflicts."""
     tz = timezone.get_current_timezone()
     today = timezone.localdate()
     monday = parse_week(request.GET.get("week"), today)
@@ -44,6 +45,7 @@ def my_calendar(request):
         "rows": build_calendar_week(free_intervals(request.user, window), events, monday, tz),
         "days": [monday + timedelta(days=i) for i in range(DAYS)],
         "events": events,
+        "conflicts": find_conflicts(events),
         "prev_week": (monday - timedelta(days=7)).isoformat(),
         "next_week": (monday + timedelta(days=7)).isoformat(),
         "this_week": parse_week(None, today).isoformat(),

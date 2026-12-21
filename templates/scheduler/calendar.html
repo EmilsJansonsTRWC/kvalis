@@ -2,11 +2,26 @@
 {% block title %}Mans kalendārs{% endblock %}
 {% block content %}
 <h1>Mans kalendārs</h1>
+{% if conflicts %}
+  <article class="message">
+    <strong>Laiku konflikti šonedēļ:</strong>
+    <ul>
+      {% for first, second in conflicts %}
+        <li>
+          “{{ first.title }}” ({{ first.group }}) pārklājas ar “{{ second.title }}” ({{ second.group }})
+          {{ second.start|date:"d.m. H:i" }}.
+        </li>
+      {% endfor %}
+    </ul>
+    Apstiprini vienu no tām, un otra tiks pārplānota.
+  </article>
+{% endif %}
 <p class="legend">
   <span><span class="swatch free"></span> brīvs</span>
   <span><span class="swatch busy"></span> nav atzīmēts</span>
   <span><span class="swatch scheduled"></span> saplānots, gaida apstiprinājumu</span>
   <span><span class="swatch confirmed"></span> apstiprināts</span>
+  <span><span class="swatch conflict"></span> konflikts</span>
 </p>
 <p>
   <a href="?week={{ prev_week }}">← Iepriekšējā</a> ·
@@ -24,7 +39,7 @@
         <tr>
           <th class="time-label">{% if row.show_label %}{{ row.label }}{% endif %}</th>
           {% for cell in row.cells %}
-            <td class="cell {{ cell.state }}{% if cell.event %} {{ cell.event.status }}{% endif %}"
+            <td class="cell {{ cell.state }}{% if cell.event %} {{ cell.event.status }}{% endif %}{% if cell.conflict %} conflict{% endif %}"
                 {% if cell.event %}title="{{ cell.event.title }} · {{ cell.event.group }}"{% endif %}>{% if cell.first %}{{ cell.event.title }}{% endif %}</td>
           {% endfor %}
         </tr>

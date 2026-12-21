@@ -1,5 +1,6 @@
 """Forms for creating and editing activities."""
 from django import forms
+from .services import DURATION_STEP, MAX_DURATION, MAX_WAIT_DAYS, MIN_DURATION, MIN_PARTICIPANTS
 
 from .services import DURATION_STEP, MAX_DURATION, MIN_DURATION, MIN_PARTICIPANTS
 
@@ -45,6 +46,16 @@ class ActivityForm(forms.Form):
             format="%Y-%m-%dT%H:%M", attrs={"type": "datetime-local", "step": 1800}
         ),
         help_text="Plānotājs meklēs laiku tikai līdz šim brīdim.",
+    )
+    max_wait_days = forms.IntegerField(
+        label="Gaidīt papildu dalībniekus līdz (dienas, nav obligāti)",
+        required=False,
+        min_value=0,
+        max_value=MAX_WAIT_DAYS,
+        help_text=(
+            "Plānotājs ņems pirmo laiku, kad pietiek dalībnieku, un gaidīs vairāk "
+            "cilvēku ne ilgāk par šo dienu skaitu. 0 nozīmē: bez gaidīšanas."
+        ),
     )
     window_start = forms.TimeField(
         label="Dienas laiks no (nav obligāti)",

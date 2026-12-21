@@ -1,6 +1,7 @@
 """Scheduling services: recalculation, confirmation, diagnostics and overviews."""
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -14,10 +15,10 @@ from availability.intervals import (
 from availability.models import AvailabilitySlot, RecurringAvailability
 from availability.recurrence import expand_daily, expand_weekly
 from availability.timegrid import ceil_to_slot
-from groups.models import Membership
+from groups.models import Group, Membership
 from notifications.services import describe_time, notify
 
-from .core import ActivityRequest, schedule
+from .core import ActivityRequest, find_top_slots, schedule
 from .diagnostics import diagnose
 from .models import ScheduledEvent, ScheduledParticipant
 
@@ -103,6 +104,11 @@ def _request_for(activity, member_ids, window) -> ActivityRequest:
             )
         )
     minimum = activity.min_participants or max(MIN_PARTICIPANTS, len(participants))
+    max_wait = (
+        timedelta(days=activity.max_wait_days)
+        if activity.max_wait_days is not None
+        else None
+    )
     return ActivityRequest(
         id=activity.pk,
         duration=timedelta(minutes=activity.duration_min),
@@ -111,6 +117,7 @@ def _request_for(activity, member_ids, window) -> ActivityRequest:
         deadline=activity.deadline,
         required=frozenset({activity.created_by_id}) & participants,
         allowed=allowed,
+        max_wait=max_wait,
     )
 
 
@@ -230,10 +237,20 @@ def recalculate_group(group, now=None):
     return result
 
 
+def recalculate_for_users(user_ids, now=None) -> None:
+    """Recalculate every group of the given users (each group only once).
+
+    Needed when time of these users becomes taken: unconfirmed activities in
+    their other groups must move out of the way.
+    """
+    groups = Group.objects.filter(memberships__user_id__in=set(user_ids)).distinct()
+    for group in groups:
+        recalculate_group(group, now=now)
+
+
 def recalculate_for_user(user, now=None) -> None:
     """Recalculate every group of the user (availability is shared, FR-15)."""
-    for group in user.member_groups.all():
-        recalculate_group(group, now=now)
+    recalculate_for_users([user.pk], now=now)
 
 
 def explain_activity(activity, now=None):
@@ -262,6 +279,62 @@ def explain_activity(activity, now=None):
     return diagnose(_request_for(activity, member_ids, window), availability)
 
 
+def alternative_slots(activity, now=None, count=3) -> list[dict]:
+    """Other good times for an activity (read-only suggestions).
+
+    Time taken by the group's other planned activities is excluded, and so is
+    the current time of the activity. Only times with enough attendees are
+    listed. Each item has the start, the end and the users who can or cannot attend.
+    """
+    now = now or timezone.now()
+    window, member_ids, availability = _build_availability(activity.group, now)
+
+    others = (
+        ScheduledParticipant.objects.filter(
+            event__activity__group=activity.group, event__end_at__gt=now
+        )
+        .exclude(event__activity=activity)
+        .select_related("event")
+    )
+    for participant in others:
+        if participant.user_id in availability:
+            availability[participant.user_id] = subtract_interval(
+                availability[participant.user_id],
+                (participant.event.start_at, participant.event.end_at),
+            )
+
+    request = _request_for(activity, member_ids, window)
+    current = ScheduledEvent.objects.filter(activity=activity).first()
+    # One extra slot is requested because the current time is dropped below.
+    slots = find_top_slots(
+        request.participants,
+        request.duration,
+        availability,
+        count=count + 1,
+        until=request.deadline,
+        allowed=request.allowed,
+        required=request.required,
+    )
+    users = get_user_model().objects.in_bulk(request.participants)
+    result = []
+    for start, attendees in slots:
+        if len(attendees) < request.min_participants:
+            continue
+        if current is not None and start == current.start_at:
+            continue
+        result.append(
+            {
+                "start": start,
+                "end": start + request.duration,
+                "attendees": [users[u] for u in sorted(attendees)],
+                "missing": [users[u] for u in sorted(request.participants - attendees)],
+            }
+        )
+        if len(result) == count:
+            break
+    return result
+
+
 def _participant(event, user) -> ScheduledParticipant:
     if event.activity.status != Activity.Status.SCHEDULED:
         raise NotPending("Aktivitāte nav gaida apstiprinājumu.")
@@ -272,8 +345,12 @@ def _participant(event, user) -> ScheduledParticipant:
 
 
 @transaction.atomic
-def confirm_event(event, user) -> ScheduledParticipant:
-    """A participant confirms the time; when all confirm, the activity is confirmed (FR-31)."""
+def confirm_event(event, user, now=None) -> ScheduledParticipant:
+    """A participant confirms the time; when all confirm, the activity is confirmed (FR-31).
+
+    A confirmed activity takes the time of its participants in every group, so
+    their other groups are recalculated and conflicting plans move away.
+    """
     participant = _participant(event, user)
     participant.confirmed = True
     participant.save(update_fields=["confirmed"])
@@ -281,12 +358,14 @@ def confirm_event(event, user) -> ScheduledParticipant:
         activity = event.activity
         activity.status = Activity.Status.CONFIRMED
         activity.save(update_fields=["status"])
+        user_ids = list(event.participants.values_list("user_id", flat=True))
         notify(
-            event.participants.values_list("user_id", flat=True),
+            user_ids,
             f"Aktivitāte “{activity.title}” apstiprināta: "
             f"{describe_time(event.start_at, event.end_at)}.",
             activity.group,
         )
+        recalculate_for_users(user_ids, now=now)
     return participant
 
 

@@ -97,3 +97,5 @@ td.event.confirmed { background: var(--primary); }
 .swatch.locked { background: repeating-linear-gradient(45deg, var(--accent) 0 3px, var(--cell-off) 3px 6px); }
 .toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 1rem 0; }
 .toolbar label { display: inline; font-weight: 400; margin: 0; }
+.grid td.conflict { outline: 2px solid var(--danger); outline-offset: -2px; }
+.swatch.conflict { background: var(--card); outline: 2px solid var(--danger); outline-offset: -2px; }

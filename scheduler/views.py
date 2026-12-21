@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+from .services import alternative_slots
 
 from activities.models import Activity
 
@@ -74,3 +75,12 @@ def activity_diagnosis(request, pk):
         "no_time_users": [users[u] for u in sorted(diagnosis.no_availability)],
     }
     return render(request, "scheduler/diagnosis.html", context)
+
+@login_required
+def activity_options(request, pk):
+    """Show other good times for an activity; visible to group members only."""
+    activity = get_object_or_404(
+        Activity, pk=pk, group__in=request.user.member_groups.all()
+    )
+    context = {"activity": activity, "options": alternative_slots(activity)}
+    return render(request, "scheduler/options.html", context)
