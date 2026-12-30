@@ -16,8 +16,12 @@ def expand_weekly(
     Times are interpreted in the given time zone, so daylight saving time is
     respected. A rule whose end is not after its start ends at the midnight
     that closes the day (an end time of 00:00). The result is clipped to the
-    window and merged.
+    window and merged. The function walks through every calendar day of the
+    window and creates an interval for each rule that matches the weekday.
     """
+    # Look at every calendar day of the window and create an interval for each
+    # rule whose weekday matches. An end that is not after the start means the
+    # rule ends at midnight of the following day.
     window_start, window_end = window
     result: list[Interval] = []
     day = window_start.astimezone(tz).date()
@@ -34,6 +38,7 @@ def expand_weekly(
                 result.append((slot_start, slot_end))
         day += timedelta(days=1)
 
+    # Rules of one day may touch or overlap, so merge them into clean blocks.
     return merge_intervals(result)
 
 
@@ -47,6 +52,8 @@ def expand_daily(
     The previous day is included so that a window that started yesterday and
     runs past midnight is not lost at the beginning of `window`.
     """
+    # A daily window may cross midnight (22:00-02:00). The previous day is also
+    # checked, so a window that began yesterday is not lost.
     if start_time == end_time:
         raise ValueError("a daily window must have a non-zero length")
     window_start, window_end = window

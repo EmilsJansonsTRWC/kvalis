@@ -8,6 +8,8 @@ from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from .intervals import Interval, merge_intervals
 from .timegrid import SLOT_MINUTES
 
+# Grid dimensions. ROWS is derived from the slot length, so changing
+# SLOT_MINUTES in timegrid.py automatically changes the grid.
 DAYS = 7
 ROWS = 24 * 60 // SLOT_MINUTES  # 48 half-hour rows cover the whole day
 Cell = tuple[int, int]  # (day, row)
@@ -33,6 +35,8 @@ def parse_week(text: str | None, today: date) -> date:
 
 def week_window(monday: date, tz: tzinfo) -> Interval:
     """Start and end of a week in UTC (the week is counted in the given zone)."""
+    # The week runs from local midnight of Monday to local midnight of the next
+    # Monday, then both ends are converted to UTC.
     start = datetime.combine(monday, time.min, tzinfo=tz)
     end = datetime.combine(monday + timedelta(days=DAYS), time.min, tzinfo=tz)
     return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
@@ -51,6 +55,7 @@ def row_label(row: int) -> str:
 
 def cell_bounds(day: date, row: int, tz: tzinfo) -> Interval:
     """Start and end of one half-hour cell in UTC."""
+    # A cell ends where the next row starts; the last row ends at midnight.
     start = datetime.combine(day, row_time(row), tzinfo=tz)
     if row == ROWS - 1:
         end = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz)
@@ -65,6 +70,7 @@ def overlap_fraction(intervals: list[Interval], start: datetime, end: datetime) 
     The intervals must be normalized (not overlapping). Times are converted to
     UTC so that the result does not depend on the time zone.
     """
+    # Add up the part of every interval that lies inside the cell.
     total = (end - start).total_seconds()
     if total <= 0:
         return 0.0
@@ -79,6 +85,7 @@ def overlap_fraction(intervals: list[Interval], start: datetime, end: datetime) 
 
 def build_week_grid(intervals: list[Interval], monday: date, tz: tzinfo) -> list[list[float]]:
     """Coverage of every cell by the intervals: ROWS lists of DAYS fractions."""
+    # Build the table row by row; every value is the covered share of one cell.
     grid = []
     for row in range(ROWS):
         grid.append(
@@ -94,6 +101,8 @@ def build_week_grid(intervals: list[Interval], monday: date, tz: tzinfo) -> list
 
 def intervals_to_cells(intervals: list[Interval], monday: date, tz: tzinfo) -> set[Cell]:
     """Cells that are completely covered by the intervals."""
+    # A partly covered cell is NOT free: the person is not free for the whole
+    # half hour, so the planner must not use it.
     grid = build_week_grid(intervals, monday, tz)
     return {
         (day, row)
@@ -122,7 +131,10 @@ def past_cells(monday: date, tz: tzinfo, now: datetime) -> set[Cell]:
 
 def parse_cells(text: str | None) -> set[Cell]:
     """Parse the posted cell list 'day:row,day:row,...'; invalid items are ignored."""
+    # Read the posted text token by token; every token has the form day:row.
     cells: set[Cell] = set()
+    # The text comes from the browser and must not be trusted: every token is
+    # checked, and anything malformed is silently skipped.
     for token in (text or "").split(","):
         day_text, _, row_text = token.strip().partition(":")
         if day_text.isdigit() and row_text.isdigit():
@@ -136,8 +148,10 @@ def cells_to_rules(cells) -> list[tuple[int, time, time]]:
     """Convert a painted typical week into weekly rules (weekday, start, end).
 
     Consecutive rows of one day become one rule; a run that reaches the end of
-    the day ends at 00:00 (midnight).
+    the day ends at 00:00 (midnight). Each day is scanned from top to bottom
+    and a gap between rows closes the current rule.
     """
+    # Go through the week day by day and group consecutive rows into rules.
     rules = []
     for day in range(DAYS):
         rows = sorted(row for d, row in cells if d == day)
@@ -162,6 +176,7 @@ def _end_time(row_after: int) -> time:
 
 def rules_to_cells(rules) -> set[Cell]:
     """Cells covered by weekly rules (the inverse of `cells_to_rules`)."""
+    # Turn every rule into the range of rows that it covers.
     cells: set[Cell] = set()
     for weekday, start, end in rules:
         first = start.hour * 2 + start.minute // SLOT_MINUTES
@@ -172,6 +187,7 @@ def rules_to_cells(rules) -> set[Cell]:
 
 def build_heatmap(availability: dict, monday: date, tz: tzinfo) -> list[list[int]]:
     """Heat map: every cell holds the number of users free for the whole cell."""
+    # Count, for every cell, how many users are free for the whole cell.
     counts = [[0] * DAYS for _ in range(ROWS)]
     for intervals in availability.values():
         grid = build_week_grid(intervals, monday, tz)
@@ -187,6 +203,7 @@ def to_rows(grid: list[list], scale: float) -> list[dict]:
 
     `scale` is the value that corresponds to 100 % (e.g. the number of members).
     """
+    # Build one row dictionary per grid row; the template only has to loop over them.
     rows = []
     for row, values in enumerate(grid):
         cells = [
@@ -204,7 +221,9 @@ def build_paint_rows(on, locked=frozenset(), past=frozenset()) -> list[dict]:
 
     States: "on" (painted), "off", "locked" (free because of a weekly rule,
     not editable here), "past" and "past-on" (already over, not editable).
+    Past cells win over locked ones, and locked ones win over painted ones.
     """
+    # Decide the state of every cell of the painting grid.
     rows = []
     for row in range(ROWS):
         cells = []

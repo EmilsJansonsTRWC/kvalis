@@ -1,4 +1,11 @@
-"""Models for free time: one-off slots and weekly rules."""
+"""Models for free time: one-off slots and weekly rules.
+
+A user's availability is stored once and is valid in all of his groups
+(FR-15). Two kinds of records exist:
+  * AvailabilitySlot      - one concrete interval (e.g. 2027-01-05 18:00-21:00)
+  * RecurringAvailability - a rule that repeats every week (the "typical week")
+The scheduler combines both kinds (see week.free_intervals).
+"""
 from datetime import time
 
 from django.conf import settings
@@ -19,6 +26,8 @@ class AvailabilitySlot(models.Model):
 
     class Meta:
         ordering = ["start_at"]
+        # The database itself refuses an interval that ends before it starts,
+        # even if the check in the service layer is bypassed.
         constraints = [
             models.CheckConstraint(
                 condition=Q(end_at__gt=F("start_at")),
@@ -56,6 +65,8 @@ class RecurringAvailability(models.Model):
 
     class Meta:
         ordering = ["weekday", "start_time"]
+        # End must be after start, except 00:00 which means "midnight at the
+        # end of the day" (otherwise a rule could not reach the end of a day).
         constraints = [
             models.CheckConstraint(
                 condition=Q(end_time__gt=F("start_time")) | Q(end_time=time(0, 0)),
