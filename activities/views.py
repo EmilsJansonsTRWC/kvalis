@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from scheduler.services import recalculate_group
+from scheduler.services import recalculate_group, respond_and_replan
 
 from .forms import ActivityForm
 from .models import Activity
@@ -17,7 +17,6 @@ from .services import (
     NotAMember,
     create_activity,
     delete_activity,
-    respond,
     update_activity,
 )
 
@@ -77,13 +76,12 @@ def activity_respond(request, pk):
     """Record whether the user is interested in an activity."""
     activity = get_object_or_404(Activity, pk=pk)
     try:
-        respond(activity, request.user, request.POST.get("interested") == "1")
+        respond_and_replan(activity, request.user, request.POST.get("interested") == "1")
     except NotAMember:
         raise Http404
     except NotAllowed as error:
         messages.error(request, str(error))
         return redirect("groups:detail", pk=activity.group_id)
-    recalculate_group(activity.group)
     return redirect("groups:detail", pk=activity.group_id)
 
 

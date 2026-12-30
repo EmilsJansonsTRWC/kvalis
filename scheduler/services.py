@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from activities.models import Activity
+from activities.models import Activity, ActivityResponse
 from activities.services import MIN_PARTICIPANTS, respond
 from availability.intervals import (
     intersect_intervals,
@@ -150,17 +150,73 @@ def _store_assignment(activity, assignment):
     )
     return change, added, removed
 
+def _join_confirmed(group, member_ids, availability, joined, now):
+    """Let late-interested members join activities that are already confirmed.
+
+    A confirmed activity keeps its time. A member who becomes interested later
+    joins it if he is free for the whole time (and not busy with another
+    confirmed activity, which is already removed from `availability`) and gets
+    a notification. A member who cannot attend is told once, right after he
+    showed interest (`joined`); if he becomes free later, he is added then.
+    Returns the ids of the users added to events.
+    """
+    added = set()
+    confirmed = group.activities.filter(
+        status=Activity.Status.CONFIRMED, event__end_at__gt=now
+    ).select_related("event").prefetch_related("responses")
+    for activity in confirmed:
+        event = activity.event
+        participant_ids = set(event.participants.values_list("user_id", flat=True))
+        interested = {
+            r.user_id
+            for r in activity.responses.all()
+            if r.interested and r.user_id in member_ids
+        }
+        span = [(event.start_at, event.end_at)]
+        when = describe_time(event.start_at, event.end_at)
+        for user_id in sorted(interested - participant_ids):
+            if intersect_intervals(availability.get(user_id, []), span) == span:
+                # The time is already agreed, so the newcomer is confirmed at once.
+                ScheduledParticipant.objects.create(
+                    event=event, user_id=user_id, confirmed=True
+                )
+                notify(
+                    [user_id],
+                    f"Tu vari piedalīties aktivitātē “{activity.title}”: {when}.",
+                    group,
+                )
+                added.add(user_id)
+            elif user_id in joined.get(activity.pk, set()):
+                notify(
+                    [user_id],
+                    f"Aktivitāte “{activity.title}” jau ir saplānota {when}, bet šis "
+                    "laiks tev neder, tāpēc tu tajā nepiedalīsies.",
+                    group,
+                )
+    return added
+
 
 @transaction.atomic
-def recalculate_group(group, now=None):
+def recalculate_group(group, now=None, joined=None):
     """Recalculate the times of all unconfirmed activities of a group (FR-27).
 
     Confirmed activities are never moved and their time is removed from the
-    free time of their participants in all groups (FR-23). Participants get
-    notifications about new, changed or lost times (FR-29).
+    free time of their participants in all groups (FR-23). Members who became
+    interested in a confirmed activity later can still join it (FR-32).
+    Participants get notifications about new, changed or lost times (FR-29).
+
+    `joined` maps an activity id to the users who have just shown interest in
+    it; they are told if the already planned time does not suit them.
     """
     now = now or timezone.now()
+    joined = joined or {}
     window, member_ids, availability = _build_availability(group, now)
+
+    # Late joiners of confirmed activities are added before planning, so that
+    # their new time is taken out of the free time used below.
+    added_late = _join_confirmed(group, member_ids, availability, joined, now)
+    if added_late:
+        window, member_ids, availability = _build_availability(group, now)
 
     activities = list(
         group.activities.exclude(status=Activity.Status.CONFIRMED).prefetch_related(
@@ -200,7 +256,9 @@ def recalculate_group(group, now=None):
 
             # Interested people for whom this time does not work are informed.
             missing = interested - assignment.participants
-            if change != "unchanged" and missing:
+            if change == "unchanged":
+                missing = missing & joined.get(activity.pk, set())
+            if missing:
                 notify(
                     missing,
                     f"Aktivitāte “{activity.title}” saplānota {when}, bet šis laiks "
@@ -234,9 +292,33 @@ def recalculate_group(group, now=None):
                 else Activity.Status.PROPOSED
             )
         activity.save(update_fields=["status"])
+
+    # The new confirmed time of a late joiner takes his time in other groups too.
+    other_groups = Group.objects.filter(memberships__user_id__in=added_late).exclude(
+        pk=group.pk
+    ).distinct()
+    for other in other_groups:
+        recalculate_group(other, now=now)
     return result
 
+def respond_and_replan(activity, user, interested, now=None):
+    """Save a member's answer and recalculate the group (FR-17, FR-32).
 
+    A member who becomes interested gets a notification if the activity is
+    already planned at a time that does not suit him, or joins a confirmed
+    activity if the time suits him.
+    """
+    was_interested = ActivityResponse.objects.filter(
+        activity=activity, user=user, interested=True
+    ).exists()
+    response = respond(activity, user, interested)
+    newly = interested and not was_interested
+    recalculate_group(
+        activity.group, now=now, joined={activity.pk: {user.pk}} if newly else None
+    )
+    return response
+
+    
 def recalculate_for_users(user_ids, now=None) -> None:
     """Recalculate every group of the given users (each group only once).
 
