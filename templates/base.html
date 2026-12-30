@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}LaikON{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/laikon.css' %}">
+  <script src="{% static 'js/theme.js' %}"></script>
 </head>
 <body>
 <header class="container">
   <nav>
     <ul><li><strong><a href="{% url 'groups:list' %}">LaikON</a></strong></li></ul>
     <ul>
+      <li><button type="button" id="theme-toggle" class="secondary outline">Tumšs izskats</button></li>
       {% if user.is_authenticated %}
         <li><a href="{% url 'scheduler:calendar' %}">Mans kalendārs</a></li>
         <li><a href="{% url 'availability:week' %}">Pieejamība</a></li>

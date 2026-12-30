@@ -5,8 +5,15 @@
   --accent: #22a55a; --danger: #d92d20; --warn: #d97706; --cell-off: #eef1f7;
   --radius: 12px;
 }
+/* Dark theme: chosen with the toggle button (data-theme="dark") or, when the
+   user has not chosen, by the device setting. */
+:root[data-theme="dark"] {
+  --bg: #0e1320; --card: #161c2c; --text: #e7eaf3; --muted: #9aa4b8;
+  --line: #283047; --primary: #8187ff; --primary-text: #0b0f1a;
+  --accent: #2fbf71; --cell-off: #1c2336;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0e1320; --card: #161c2c; --text: #e7eaf3; --muted: #9aa4b8;
     --line: #283047; --primary: #8187ff; --primary-text: #0b0f1a;
     --accent: #2fbf71; --cell-off: #1c2336;
